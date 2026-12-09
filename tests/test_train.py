@@ -66,6 +66,10 @@ def test_train_locked_lora_and_sft_config(
     fake_tok.pad_token = None
     monkeypatch.setattr(train.AutoTokenizer, "from_pretrained", lambda *a, **kw: fake_tok)
 
+    import transformers.training_args as training_args_mod
+
+    monkeypatch.setattr(training_args_mod, "is_torch_bf16_gpu_available", lambda: True)
+
     fake_model = MagicMock()
     monkeypatch.setattr(train.AutoModelForCausalLM, "from_pretrained", lambda *a, **kw: fake_model)
 
@@ -105,7 +109,10 @@ def test_train_locked_lora_and_sft_config(
     assert sft_cfg.num_train_epochs == expected_epochs
     assert sft_cfg.learning_rate == pytest.approx(2e-4)
     assert str(sft_cfg.lr_scheduler_type).endswith("COSINE") or sft_cfg.lr_scheduler_type == "cosine"
-    assert sft_cfg.warmup_ratio == pytest.approx(0.03)
+    assert (
+        getattr(sft_cfg, "warmup_ratio", None) == pytest.approx(0.03)
+        or getattr(sft_cfg, "warmup_steps", None) == pytest.approx(0.03)
+    )
     assert sft_cfg.per_device_train_batch_size == 4
     assert sft_cfg.gradient_accumulation_steps == 4
     assert sft_cfg.max_length == 256

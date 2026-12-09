@@ -8,6 +8,7 @@ Use `--smoke` first (2,000 examples, 1 epoch) before running full 3-epoch traini
 """
 
 import argparse
+import inspect
 
 import torch
 from datasets import load_dataset
@@ -99,12 +100,16 @@ def main() -> None:
     )
 
     # Locked training hyperparameters tuned for RTX 5060 (8GB VRAM).
+    # transformers >= 5.x replaced `warmup_ratio` with float `warmup_steps` (0.03 = 3% warmup).
+    sft_params = inspect.signature(SFTConfig.__init__).parameters
+    warmup_kwarg = {"warmup_ratio": 0.03} if "warmup_ratio" in sft_params else {"warmup_steps": 0.03}
+
     training_args = SFTConfig(
         output_dir=str(CHECKPOINTS_DIR),
         num_train_epochs=epochs,
         learning_rate=2e-4,
         lr_scheduler_type="cosine",
-        warmup_ratio=0.03,
+        **warmup_kwarg,
         per_device_train_batch_size=4,
         gradient_accumulation_steps=4,  # Effective batch size = 16
         per_device_eval_batch_size=4,
