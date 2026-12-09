@@ -1,0 +1,5 @@
+# Keep the outputs/ directory tracked in git while ignoring large adapter weights.
+# Scripts will write here:
+#   - outputs/results.json     (from src/baseline.py and src/evaluate.py)
+#   - outputs/adapter/         (saved LoRA adapter from src/train.py)
+#   - outputs/failures.json    (10 real failure examples from src/evaluate.py)

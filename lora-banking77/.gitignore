@@ -1,0 +1,13 @@
+# Generated datasets (recreated deterministically by src/prepare_data.py)
+data/
+!data/.gitkeep
+
+# Trained LoRA weights & checkpoints (recreated by src/train.py)
+outputs/adapter/
+outputs/checkpoints/
+
+# Python caches & local virtual environment
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/

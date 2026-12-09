@@ -1,0 +1,27 @@
+[project]
+name = "lora-qwen3-banking77"
+version = "0.1.0"
+description = "LoRA fine-tuning capability showcase on Qwen3-0.6B and Banking77"
+requires-python = ">=3.12"
+dependencies = [
+    "torch",
+    "transformers",
+    "peft",
+    "trl",
+    "datasets",
+    "accelerate",
+    "scikit-learn",
+    "pandas",
+    "pyyaml",
+    "joblib",
+    "fastapi",
+    "uvicorn",
+    "httpx",
+    "pytest",
+    "huggingface_hub",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
