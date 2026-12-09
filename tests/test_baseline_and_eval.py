@@ -6,6 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 import torch
+from sklearn.metrics import f1_score
 
 import baseline
 import evaluate
@@ -147,3 +148,179 @@ def test_evaluate_main_writes_failures_and_results(
     assert set(results["final_test"].keys()) == {"base_qwen3_zeroshot", "lora_qwen3"}
     assert results["final_test"]["lora_qwen3"]["accuracy"] == 0.0
     assert results["final_test"]["lora_qwen3"]["valid_label_rate"] == 0.0
+
+
+def _patch_baseline_hf(monkeypatch: pytest.MonkeyPatch, fake_model, fake_tok) -> dict:
+    """Monkeypatch baseline's HF loaders and capture their call arguments."""
+    calls: dict = {}
+
+    def fake_tok_from_pretrained(model_name, **kwargs):
+        calls["tokenizer"] = (model_name, kwargs)
+        return fake_tok
+
+    def fake_model_from_pretrained(model_name, **kwargs):
+        calls["model"] = (model_name, kwargs)
+        return fake_model
+
+    monkeypatch.setattr(baseline.AutoTokenizer, "from_pretrained", fake_tok_from_pretrained)
+    monkeypatch.setattr(
+        baseline.AutoModelForCausalLM, "from_pretrained", fake_model_from_pretrained
+    )
+    return calls
+
+
+def test_run_base_qwen_zeroshot_setup_and_scoring(
+    sample_jsonl_dir: Path, sample_labels: list[str], monkeypatch: pytest.MonkeyPatch
+):
+    val_rows = load_jsonl(sample_jsonl_dir / "val.jsonl")
+    # 1 clean exact match, 1 <think>-wrapped exact match, 1 valid wrong label, 1 invalid label
+    raw_preds = [
+        val_rows[0]["label"],
+        f"<think>internal reasoning</think>\n  `\"{val_rows[1]['label']}\"`\nextra line",
+        val_rows[0]["label"],
+        "<think>hmm</think>invented_intent",
+    ]
+    fake_model, fake_tok = _make_fake_model_and_tokenizer(raw_preds)
+    fake_tok.pad_token = None
+    fake_tok.padding_side = "right"
+    calls = _patch_baseline_hf(monkeypatch, fake_model, fake_tok)
+
+    metrics = baseline.run_base_qwen_zeroshot(val_rows, sample_labels)
+
+    assert calls["tokenizer"] == (baseline.MODEL_NAME, {})
+    assert calls["model"] == (
+        baseline.MODEL_NAME,
+        {"torch_dtype": torch.bfloat16, "device_map": "auto"},
+    )
+    assert fake_tok.pad_token == fake_tok.eos_token
+    assert fake_tok.padding_side == "left"
+    fake_model.eval.assert_called_once()
+
+    gen_kwargs = fake_model.generate.call_args.kwargs
+    assert gen_kwargs["do_sample"] is False
+    assert gen_kwargs["max_new_tokens"] == baseline.MAX_NEW_TOKENS
+    assert gen_kwargs["pad_token_id"] == fake_tok.pad_token_id
+    assert gen_kwargs["eos_token_id"] == fake_tok.eos_token_id
+
+    # Every decoded slice should contain only the generated tokens after prompt_len (4 -> +2)
+    for call in fake_tok.decode.call_args_list:
+        assert call.args[0].shape == (2,)
+        assert call.kwargs == {"skip_special_tokens": True}
+
+    y_true = [r["label"] for r in val_rows]
+    y_pred_scored = [
+        val_rows[0]["label"],
+        val_rows[1]["label"],
+        val_rows[0]["label"],
+        "__INVALID__",
+    ]
+    expected_macro_f1 = round(
+        float(f1_score(y_true, y_pred_scored, labels=sample_labels, average="macro", zero_division=0)),
+        4,
+    )
+
+    assert metrics["split"] == "val (4)"
+    assert metrics["accuracy"] == pytest.approx(0.5)
+    assert metrics["valid_label_rate"] == pytest.approx(0.75)
+    assert metrics["macro_f1"] == pytest.approx(expected_macro_f1)
+    assert metrics["macro_f1"] == pytest.approx(round(5 / 12, 4))
+
+
+def test_run_base_qwen_zeroshot_respects_val_limit_and_batching(
+    sample_jsonl_dir: Path, sample_labels: list[str], monkeypatch: pytest.MonkeyPatch
+):
+    val_rows = load_jsonl(sample_jsonl_dir / "val.jsonl") * 6  # 24 rows total
+    limit = 18  # > batch_size (16) so 2 batches (16 + 2), < 24 to verify slicing
+    monkeypatch.setattr(baseline, "ZERO_SHOT_VAL_LIMIT", limit)
+
+    raw_preds = [r["label"] for r in val_rows[:limit]]
+    fake_model, fake_tok = _make_fake_model_and_tokenizer(raw_preds)
+    _patch_baseline_hf(monkeypatch, fake_model, fake_tok)
+
+    metrics = baseline.run_base_qwen_zeroshot(val_rows, sample_labels)
+
+    assert metrics["split"] == "val (18)"
+    assert metrics["accuracy"] == 1.0
+    assert metrics["macro_f1"] == 1.0
+    assert metrics["valid_label_rate"] == 1.0
+
+    assert fake_tok.call_count == 2
+    assert fake_model.generate.call_count == 2
+    batch_prompts = [call.args[0] for call in fake_tok.call_args_list]
+    assert [len(p) for p in batch_prompts] == [16, 2]
+    assert batch_prompts[0] + batch_prompts[1] == [r["prompt"] for r in val_rows[:limit]]
+
+
+def test_run_base_qwen_zeroshot_all_invalid_predictions(
+    sample_jsonl_dir: Path, sample_labels: list[str], monkeypatch: pytest.MonkeyPatch
+):
+    val_rows = load_jsonl(sample_jsonl_dir / "val.jsonl")
+    fake_model, fake_tok = _make_fake_model_and_tokenizer(
+        ["<think>unclosed", "", "not_in_labels", "   "]
+    )
+    _patch_baseline_hf(monkeypatch, fake_model, fake_tok)
+
+    metrics = baseline.run_base_qwen_zeroshot(val_rows, sample_labels)
+
+    assert metrics == {
+        "split": "val (4)",
+        "accuracy": 0.0,
+        "macro_f1": 0.0,
+        "valid_label_rate": 0.0,
+    }
+
+
+def test_baseline_main_writes_results_json(
+    tmp_path: Path, sample_jsonl_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    # Duplicate train rows so TfidfVectorizer(min_df=2) has >=2 term occurrences
+    train_path = sample_jsonl_dir / "train.jsonl"
+    train_rows = load_jsonl(train_path) * 2
+    train_path.write_text("".join(json.dumps(r) + "\n" for r in train_rows), encoding="utf-8")
+    val_rows = load_jsonl(sample_jsonl_dir / "val.jsonl")
+
+    outputs_dir = tmp_path / "outputs"
+    monkeypatch.setattr(baseline, "DATA_DIR", sample_jsonl_dir)
+    monkeypatch.setattr(baseline, "OUTPUTS_DIR", outputs_dir)
+
+    raw_preds = [
+        val_rows[0]["label"],
+        val_rows[1]["label"],
+        val_rows[0]["label"],
+        "unknown_label",
+    ]
+    fake_model, fake_tok = _make_fake_model_and_tokenizer(raw_preds)
+    _patch_baseline_hf(monkeypatch, fake_model, fake_tok)
+
+    baseline.main()
+
+    results_path = outputs_dir / "results.json"
+    assert results_path.is_file()
+    results = json.loads(results_path.read_text(encoding="utf-8"))
+
+    assert set(results.keys()) == {"baselines_val"}
+    bv = results["baselines_val"]
+    assert set(bv.keys()) == {"tfidf_logreg", "base_qwen3_zeroshot"}
+
+    tfidf = bv["tfidf_logreg"]
+    assert set(tfidf.keys()) == {"split", "accuracy", "macro_f1", "valid_label_rate"}
+    assert tfidf["split"] == f"val ({len(val_rows)})"
+    assert 0.0 <= tfidf["accuracy"] <= 1.0
+    assert 0.0 <= tfidf["macro_f1"] <= 1.0
+    assert tfidf["valid_label_rate"] == 1.0
+
+    qwen = bv["base_qwen3_zeroshot"]
+    assert set(qwen.keys()) == {"split", "accuracy", "macro_f1", "valid_label_rate"}
+    assert qwen["split"] == f"val ({len(val_rows)})"
+    assert qwen["accuracy"] == pytest.approx(0.5)
+    assert qwen["valid_label_rate"] == pytest.approx(0.75)
+    assert 0.0 <= qwen["macro_f1"] <= 1.0
+
+
+def test_baseline_main_raises_if_data_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(baseline, "DATA_DIR", tmp_path / "missing_data")
+    monkeypatch.setattr(baseline, "OUTPUTS_DIR", tmp_path / "outputs")
+    with pytest.raises(FileNotFoundError):
+        baseline.main()

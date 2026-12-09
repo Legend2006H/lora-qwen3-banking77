@@ -9,6 +9,8 @@ Use `--smoke` first (2,000 examples, 1 epoch) before running full 3-epoch traini
 
 import argparse
 import inspect
+import os
+import shutil
 
 import torch
 from datasets import load_dataset
@@ -23,6 +25,24 @@ except ImportError:
 
 ADAPTER_DIR = OUTPUTS_DIR / "adapter"
 CHECKPOINTS_DIR = OUTPUTS_DIR / "checkpoints"
+
+
+def _configure_no_compiler_fallback() -> None:
+    """Fall back to PyTorch ops when no C compiler is available for Triton JIT."""
+    if os.environ.get("CC") or shutil.which("gcc") or shutil.which("clang"):
+        return
+
+    # WHY: Both transformers Hub kernels (liger-kernels) and TRL's chunked log-prob
+    # kernel compile Triton extensions via gcc/clang; without a C compiler, disable
+    # them so transformers runs native PyTorch layers and TRL uses _forward_tile/_backward_tile.
+    os.environ.setdefault("USE_HUB_KERNELS", "NO")
+    try:
+        import trl.kernels.chunked_logprob as chunked_logprob
+
+        if hasattr(chunked_logprob, "_TRITON_AVAILABLE"):
+            chunked_logprob._TRITON_AVAILABLE = False
+    except ImportError:
+        pass
 
 
 def parse_args() -> argparse.Namespace:
@@ -44,6 +64,8 @@ def main() -> None:
             "outputs/results.json not found. Run `python src/baseline.py` first "
             "so pre-training baselines are recorded before training."
         )
+
+    _configure_no_compiler_fallback()
 
     dataset = load_dataset(
         "json",
@@ -72,10 +94,14 @@ def main() -> None:
     # Matches prepare_data.py and enables batch padding without altering vocab size.
     tokenizer.pad_token = tokenizer.eos_token
 
+    has_cuda = torch.cuda.is_available()
+    supports_bf16 = has_cuda and torch.cuda.is_bf16_supported()
+    model_dtype = torch.bfloat16 if supports_bf16 else (torch.float16 if has_cuda else torch.float32)
+
     model = AutoModelForCausalLM.from_pretrained(
         MODEL_NAME,
-        torch_dtype=torch.bfloat16,
-        device_map="auto",
+        dtype=model_dtype,
+        device_map="auto" if has_cuda else None,
     )
     # WHY use_cache = False:
     # KV-cache is incompatible with gradient checkpointing during training.
@@ -115,10 +141,12 @@ def main() -> None:
         per_device_eval_batch_size=4,
         prediction_loss_only=True,  # Saves VRAM/RAM by not storing full eval logits
         max_length=256,
-        bf16=True,
+        bf16=supports_bf16,
+        fp16=has_cuda and not supports_bf16,
+        use_cpu=not has_cuda,
         gradient_checkpointing=True,
         gradient_checkpointing_kwargs={"use_reentrant": False},
-        optim="adamw_torch_fused",
+        optim="adamw_torch_fused" if has_cuda else "adamw_torch",
         eval_strategy="epoch",
         save_strategy="epoch",
         load_best_model_at_end=True,

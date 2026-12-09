@@ -1,0 +1,16 @@
+{
+  "baselines_val": {
+    "tfidf_logreg": {
+      "split": "val (1003)",
+      "accuracy": 0.8893,
+      "macro_f1": 0.8848,
+      "valid_label_rate": 1.0
+    },
+    "base_qwen3_zeroshot": {
+      "split": "val (500)",
+      "accuracy": 0.0,
+      "macro_f1": 0.0,
+      "valid_label_rate": 0.0
+    }
+  }
+}
