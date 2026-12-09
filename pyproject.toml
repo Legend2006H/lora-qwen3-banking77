@@ -1,3 +1,4 @@
+
 [project]
 name = "lora-qwen3-banking77"
 version = "0.1.0"
@@ -5,6 +6,7 @@ description = "LoRA fine-tuning capability showcase on Qwen3-0.6B and Banking77"
 requires-python = ">=3.12"
 dependencies = [
     "torch",
+    "torchvision",
     "transformers",
     "peft",
     "trl",
@@ -25,3 +27,12 @@ dependencies = [
 pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true

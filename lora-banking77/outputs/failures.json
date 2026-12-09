@@ -1,0 +1,62 @@
+[
+  {
+    "text": "How do I locate my card?",
+    "true_label": "card_arrival",
+    "base_prediction": "banking",
+    "lora_prediction": "lost_or_stolen_card"
+  },
+  {
+    "text": "Is there a way to know when my card will arrive?",
+    "true_label": "card_arrival",
+    "base_prediction": "banking",
+    "lora_prediction": "card_delivery_estimate"
+  },
+  {
+    "text": "When will I get my card?",
+    "true_label": "card_arrival",
+    "base_prediction": "banking",
+    "lora_prediction": "card_delivery_estimate"
+  },
+  {
+    "text": "How long does a card delivery take?",
+    "true_label": "card_arrival",
+    "base_prediction": "card-delivery-time",
+    "lora_prediction": "card_delivery_estimate"
+  },
+  {
+    "text": "I have been waiting longer than expected for my bank card, could you provide information on when it will arrive?",
+    "true_label": "card_arrival",
+    "base_prediction": "bank card arrival time",
+    "lora_prediction": "card_delivery_estimate"
+  },
+  {
+    "text": "How long should my new card take to arrive?",
+    "true_label": "card_arrival",
+    "base_prediction": "banking",
+    "lora_prediction": "card_delivery_estimate"
+  },
+  {
+    "text": "How do I know when my card will arrive?",
+    "true_label": "card_arrival",
+    "base_prediction": "banking",
+    "lora_prediction": "card_delivery_estimate"
+  },
+  {
+    "text": "Is it a good time to exchange?",
+    "true_label": "exchange_rate",
+    "base_prediction": "banking",
+    "lora_prediction": "exchange_timing"
+  },
+  {
+    "text": "Why am I being charged more ?",
+    "true_label": "card_payment_wrong_exchange_rate",
+    "base_prediction": "intent",
+    "lora_prediction": "card_payment_fee_charged"
+  },
+  {
+    "text": "How can I check the exchange rate applied to my transaction?",
+    "true_label": "card_payment_wrong_exchange_rate",
+    "base_prediction": "exchange rate",
+    "lora_prediction": "exchange_rate"
+  }
+]
