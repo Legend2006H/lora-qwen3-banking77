@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Try a LoRA adapter for Qwen3 that classifies short English banking messages into 77 intents. Explore its labels and evaluation."
+    />
+    <title>Playground · Banking77</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/mark.svg" />
+    <link rel="preload" href="/assets/fonts/geist.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/assets/styles.css" />
+    <script src="/assets/theme.js"></script>
+    <script type="module" src="/assets/app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="site-header">
+      <div class="wrap nav">
+        <a class="wordmark" href="#playground"
+          ><img width="34" height="34" src="/assets/mark.svg" alt="" />Banking<span>77</span></a
+        >
+        <nav aria-label="Main">
+          <a href="#playground" aria-current="page"
+            ><svg aria-hidden="true"><use href="/assets/icons.svg#panels-top-left"></use></svg>
+            Playground</a
+          >
+          <a href="#intents"
+            ><svg aria-hidden="true"><use href="/assets/icons.svg#layout-grid"></use></svg> Intent
+            library</a
+          >
+          <a href="#evaluation"
+            ><svg aria-hidden="true"><use href="/assets/icons.svg#chart-no-axes-column"></use></svg>
+            Evaluation</a
+          >
+        </nav>
+        <div class="actions">
+          <a class="api" href="/docs" target="_blank" rel="noopener"
+            >API docs
+            <svg aria-hidden="true"><use href="/assets/icons.svg#arrow-up-right"></use></svg
+          ></a>
+          <button type="button" class="icon-button" id="theme" aria-label="Toggle theme">
+            <svg aria-hidden="true"><use href="/assets/icons.svg#sun"></use></svg>
+            <svg aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg>
+          </button>
+          <a
+            class="icon-button"
+            href="https://github.com/Legend2006H/LORA-the-AUTOMATION-GOAT-OF-THE-AI"
+            target="_blank"
+            rel="noopener"
+            aria-label="GitHub repository"
+            ><svg aria-hidden="true"><use href="/assets/icons.svg#github"></use></svg
+          ></a>
+        </div>
+      </div>
+    </header>
+    <main class="wrap" id="content" tabindex="-1">
+      <noscript
+        >Enable JavaScript to run predictions, or use the <a href="/docs">API docs</a>.</noscript
+      >
+      <div id="playground" class="page">
+        <section class="hero">
+          <div class="hero-copy">
+            <div class="model">
+              <span id="status" data-state="checking" role="status">Connecting</span
+              ><span>Qwen3-0.6B + LoRA</span>
+            </div>
+            <h1>Intent classifier</h1>
+            <p>Turn a customer message into one of 77 banking intents.</p>
+          </div>
+          <div class="art" aria-hidden="true">
+            <div class="mesh"></div>
+            <img src="/assets/cards.webp" width="1536" height="1024" fetchpriority="high" alt="" />
+          </div>
+        </section>
+        <div class="workspace">
+          <form id="composer" class="panel">
+            <div class="panel-top">
+              <label for="message"
+                ><svg aria-hidden="true">
+                  <use href="/assets/icons.svg#message-square-text"></use>
+                </svg>
+                Customer message</label
+              >
+              <button class="subtle" id="random" type="button">
+                <svg aria-hidden="true"><use href="/assets/icons.svg#shuffle"></use></svg> Random
+              </button>
+            </div>
+            <div class="field">
+              <textarea
+                id="message"
+                rows="3"
+                placeholder="Type a banking question…"
+                maxlength="500"
+                aria-describedby="count"
+                required
+              >
+I lost my debit card on the train.</textarea>
+              <div class="field-actions">
+                <button class="subtle" type="button" id="clear">Clear</button>
+                <span id="count"></span>
+              </div>
+            </div>
+            <button id="submit" class="primary" type="submit" disabled>
+              <span id="cta">Classify intent</span>
+              <svg aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg>
+              <kbd id="shortcut">Ctrl ↵</kbd>
+            </button>
+          </form>
+          <section id="output" class="panel" aria-labelledby="prediction-heading">
+            <div class="panel-top">
+              <h2 id="prediction-heading">
+                <svg aria-hidden="true"><use href="/assets/icons.svg#scan-line"></use></svg>
+                Prediction
+              </h2>
+              <button class="subtle" type="button" id="json" aria-pressed="false" disabled>
+                <svg aria-hidden="true"><use href="/assets/icons.svg#braces"></use></svg> JSON
+              </button>
+            </div>
+            <div class="result" aria-live="polite" aria-atomic="true">
+              <div id="notice">
+                <div class="orbit">
+                  <svg aria-hidden="true"><use href="/assets/icons.svg#scan-line"></use></svg>
+                </div>
+                <strong id="notice-title">Checking the model</strong>
+                <p id="notice-text"></p>
+                <button type="button" class="subtle" id="retry" hidden>
+                  <svg aria-hidden="true"><use href="/assets/icons.svg#refresh-cw"></use></svg>
+                  Retry
+                </button>
+              </div>
+              <div id="response" hidden>
+                <div id="pretty">
+                  <div class="chip" id="category"></div>
+                  <h3 id="label"></h3>
+                  <div class="raw">
+                    <code id="intent"></code
+                    ><button
+                      id="copy"
+                      class="icon-button"
+                      aria-label="Copy intent"
+                      title="Copy intent"
+                    >
+                      <svg aria-hidden="true"><use href="/assets/icons.svg#copy"></use></svg>
+                    </button>
+                  </div>
+                </div>
+                <div id="source" hidden>
+                  <pre><code id="data"></code></pre>
+                  <button
+                    id="copy-json"
+                    class="icon-button"
+                    aria-label="Copy JSON"
+                    title="Copy JSON"
+                  >
+                    <svg aria-hidden="true"><use href="/assets/icons.svg#copy"></use></svg>
+                  </button>
+                </div>
+                <div class="result-foot">
+                  <span id="valid"
+                    ><svg aria-hidden="true"><use href="/assets/icons.svg#circle-check"></use></svg>
+                    <span></span
+                  ></span>
+                  <button
+                    type="button"
+                    id="explain"
+                    class="icon-button"
+                    aria-label="What does label validity mean?"
+                    aria-expanded="false"
+                    aria-controls="explanation"
+                  >
+                    <svg aria-hidden="true"><use href="/assets/icons.svg#circle-help"></use></svg>
+                  </button>
+                  <span class="time" title="Request round trip"
+                    ><svg aria-hidden="true"><use href="/assets/icons.svg#clock-3"></use></svg>
+                    <span id="elapsed"></span
+                  ></span>
+                  <p id="explanation" hidden>
+                    A valid label belongs to the 77 known intents. The model can still choose the
+                    wrong one.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+        <section class="suggestions" aria-labelledby="try">
+          <div class="section-head">
+            <h2 id="try">Try an example</h2>
+            <a href="#intents"
+              >View all intents
+              <svg aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg
+            ></a>
+          </div>
+          <div id="examples" class="example-grid"></div>
+        </section>
+      </div>
+      <section class="page" id="intents" hidden>
+        <header class="page-title">
+          <h1>Intent library</h1>
+          <p>Choose an example to run it in the playground.</p>
+        </header>
+        <div class="filters">
+          <label class="search"
+            ><svg aria-hidden="true"><use href="/assets/icons.svg#search"></use></svg>
+            <input
+              type="search"
+              aria-label="Search intents and examples"
+              id="search"
+              placeholder="Search intents and examples"
+          /></label>
+          <select id="group" aria-label="Filter by topic">
+            <option value="">All topics</option>
+          </select>
+        </div>
+        <p class="count" id="found" role="status"></p>
+        <div id="library" class="example-grid"></div>
+        <button id="reset" class="subtle" type="button" hidden>
+          Reset filters <svg aria-hidden="true"><use href="/assets/icons.svg#x"></use></svg>
+        </button>
+      </section>
+      <section class="page" id="evaluation" hidden>
+        <header class="page-title">
+          <h1>Evaluation</h1>
+          <p>How the published adapter performed on Banking77.</p>
+        </header>
+        <div id="report" aria-live="polite">Loading results…</div>
+      </section>
+      <div id="toast" role="status" hidden></div>
+    </main>
+    <footer class="wrap">
+      <span
+        ><svg aria-hidden="true"><use href="/assets/icons.svg#cpu"></use></svg> Local
+        inference</span
+      >
+      <span>Banking77 <i></i> Qwen3-0.6B <i></i> LoRA</span>
+    </footer>
+  </body>
+</html>

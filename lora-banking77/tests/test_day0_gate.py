@@ -1,4 +1,4 @@
-"""Day 0 CPU-only gate test suite (Step 0.5 of docs/DAY0_GATE_CHECK_PLAN.md)."""
+"""Environment checks, tokenizer integration and offline API contract."""
 
 import importlib
 import sys
@@ -15,7 +15,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src import app as app_module  # noqa: E402
 from src.prepare_data import format_record  # noqa: E402
-from src.utils import MODEL_NAME, SYSTEM_PROMPT, clean_prediction  # noqa: E402
+from src.utils import MODEL_NAME, MODEL_REVISION, SYSTEM_PROMPT, clean_prediction  # noqa: E402
 
 
 @pytest.mark.parametrize(
@@ -57,11 +57,12 @@ def test_clean_prediction(raw_output: str, expected: str) -> None:
     assert clean_prediction(raw_output) == expected
 
 
+@pytest.mark.integration
 def test_qwen3_tokenizer_and_assistant_only_masking() -> None:
     """Verify Qwen3-0.6B chat template, pad=eos, -100 prompt masking, and no double-EOS."""
     from transformers import AutoTokenizer
 
-    tok = AutoTokenizer.from_pretrained(MODEL_NAME)
+    tok = AutoTokenizer.from_pretrained(MODEL_NAME, revision=MODEL_REVISION)
     tok.pad_token = tok.eos_token
     assert tok.pad_token_id == tok.eos_token_id
 
@@ -95,7 +96,9 @@ def _make_mock_predictor(decoded_output: str):
     mock_tokenizer = MagicMock()
     mock_tokenizer.pad_token_id = 151643
     mock_tokenizer.eos_token_id = 151643
-    mock_tokenizer.apply_chat_template.return_value = "<|im_start|>user\nmy card was lost<|im_end|>\n"
+    mock_tokenizer.apply_chat_template.return_value = (
+        "<|im_start|>user\nmy card was lost<|im_end|>\n"
+    )
     mock_tokenizer.return_value = mock_inputs
     mock_tokenizer.decode.return_value = decoded_output
 
@@ -105,8 +108,9 @@ def _make_mock_predictor(decoded_output: str):
     return mock_tokenizer, mock_model
 
 
-def test_fastapi_predict_schema_validation() -> None:
+def test_fastapi_predict_schema_validation(monkeypatch) -> None:
     """Verify FastAPI /predict rejects whitespace with 422 and returns {intent, valid}."""
+    monkeypatch.setattr(app_module, "load_classifier", lambda: None)
     with TestClient(app_module.app) as client:
         mock_tok, mock_model = _make_mock_predictor("<think>\n</think>\nlost_or_stolen_card")
         app_module.state["tokenizer"] = mock_tok
@@ -116,8 +120,6 @@ def test_fastapi_predict_schema_validation() -> None:
             "Refund_not_showing_up",
             "reverted_card_payment?",
         }
-        app_module.state["model_loaded"] = True
-        app_module.state["adapter_loaded"] = True
 
         empty_resp = client.post("/predict", json={"text": "   "})
         assert empty_resp.status_code == 422
