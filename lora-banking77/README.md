@@ -1,6 +1,6 @@
 # Banking77 · model and application
 
-[Project overview and installation](../README.md) · [Training and tests](docs/TESTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Results](outputs/results.json)
+[Live demo](https://huggingface.co/spaces/hrushikesh2006/banking77-intent-classifier) · [Project overview and installation](../README.md) · [Training and tests](docs/TESTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Results](outputs/results.json)
 
 The checked-in adapter is ready for inference. From this directory, with the repository environment activated, run
 

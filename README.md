@@ -6,6 +6,7 @@
 A local Qwen3-0.6B classifier with a trained LoRA adapter, a browser playground and a FastAPI endpoint.</p>
 
 <p align="center">
+  <a href="https://huggingface.co/spaces/hrushikesh2006/banking77-intent-classifier"><strong>Live demo</strong></a> &nbsp;·&nbsp;
   <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
   <a href="#results">Results</a> &nbsp;·&nbsp;
   <a href="#api">API</a> &nbsp;·&nbsp;
@@ -20,6 +21,12 @@ A local Qwen3-0.6B classifier with a trained LoRA adapter, a browser playground 
 Type a message, press **Ctrl + Enter** or **⌘ + Enter**, and copy the exact label or JSON response. The intent library has a searchable example for every label. The evaluation view shows where the model makes mistakes.
 
 [Light theme](media/light.png) · [Mobile layout](media/mobile.png) · [Evaluation screen](media/report.png) · [Model weights](lora-banking77/outputs/adapter)
+
+## Live demo
+
+Try the deployed classifier on [Hugging Face Spaces](https://huggingface.co/spaces/hrushikesh2006/banking77-intent-classifier) (ZeroGPU — no local setup required). It hosts the same playground, intent library, evaluation report and API.
+
+[Open app directly](https://hrushikesh2006-banking77-intent-classifier.hf.space) · [Hosted API docs](https://hrushikesh2006-banking77-intent-classifier.hf.space/docs)
 
 ## Quick start
 
