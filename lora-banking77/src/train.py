@@ -8,7 +8,7 @@ Use `--smoke` first (2,000 examples, 1 epoch) before running full 3-epoch traini
 """
 
 import argparse
-import inspect
+import json
 import os
 import shutil
 
@@ -22,9 +22,6 @@ try:
     from src.utils import DATA_DIR, MODEL_NAME, OUTPUTS_DIR
 except ImportError:
     from utils import DATA_DIR, MODEL_NAME, OUTPUTS_DIR
-
-ADAPTER_DIR = OUTPUTS_DIR / "adapter"
-CHECKPOINTS_DIR = OUTPUTS_DIR / "checkpoints"
 
 
 def _configure_no_compiler_fallback() -> None:
@@ -59,10 +56,29 @@ def main() -> None:
     args = parse_args()
 
     # Integrity gate: baselines should be recorded before training begins.
-    if not (OUTPUTS_DIR / "results.json").exists():
+    results_path = OUTPUTS_DIR / "results.json"
+    if not results_path.is_file():
         raise FileNotFoundError(
             "outputs/results.json not found. Run `python src/baseline.py` first "
             "so pre-training baselines are recorded before training."
+        )
+
+    results = json.loads(results_path.read_text(encoding="utf-8"))
+    baselines = results.get("baselines_val", {})
+    for name in ("tfidf_logreg", "base_qwen3_zeroshot"):
+        if "accuracy" not in baselines.get(name, {}):
+            raise ValueError(f"Missing {name} baseline in {results_path}")
+
+    # Smoke runs must never rotate full checkpoints or replace the serving adapter.
+    run_dir = OUTPUTS_DIR / "smoke" if args.smoke else OUTPUTS_DIR
+    adapter_dir = run_dir / "adapter"
+    checkpoints_dir = run_dir / "checkpoints"
+    if not args.smoke and (
+        "final_test" in results or adapter_dir.exists() or checkpoints_dir.exists()
+    ):
+        raise FileExistsError(
+            "This run already has training artifacts or final results. "
+            "Set BANKING77_OUTPUTS to a new directory and run the baselines there."
         )
 
     _configure_no_compiler_fallback()
@@ -96,7 +112,9 @@ def main() -> None:
 
     has_cuda = torch.cuda.is_available()
     supports_bf16 = has_cuda and torch.cuda.is_bf16_supported()
-    model_dtype = torch.bfloat16 if supports_bf16 else (torch.float16 if has_cuda else torch.float32)
+    model_dtype = (
+        torch.bfloat16 if supports_bf16 else (torch.float16 if has_cuda else torch.float32)
+    )
 
     model = AutoModelForCausalLM.from_pretrained(
         MODEL_NAME,
@@ -126,16 +144,12 @@ def main() -> None:
     )
 
     # Locked training hyperparameters tuned for RTX 5060 (8GB VRAM).
-    # transformers >= 5.x replaced `warmup_ratio` with float `warmup_steps` (0.03 = 3% warmup).
-    sft_params = inspect.signature(SFTConfig.__init__).parameters
-    warmup_kwarg = {"warmup_ratio": 0.03} if "warmup_ratio" in sft_params else {"warmup_steps": 0.03}
-
     training_args = SFTConfig(
-        output_dir=str(CHECKPOINTS_DIR),
+        output_dir=str(checkpoints_dir),
         num_train_epochs=epochs,
         learning_rate=2e-4,
         lr_scheduler_type="cosine",
-        **warmup_kwarg,
+        warmup_steps=0.03,  # Values below one are a fraction of total optimizer steps.
         per_device_train_batch_size=4,
         gradient_accumulation_steps=4,  # Effective batch size = 16
         per_device_eval_batch_size=4,
@@ -144,8 +158,8 @@ def main() -> None:
         bf16=supports_bf16,
         fp16=has_cuda and not supports_bf16,
         use_cpu=not has_cuda,
-        gradient_checkpointing=True,
-        gradient_checkpointing_kwargs={"use_reentrant": False},
+        activation_checkpointing=True,
+        activation_checkpointing_kwargs={"use_reentrant": False},
         optim="adamw_torch_fused" if has_cuda else "adamw_torch",
         eval_strategy="epoch",
         save_strategy="epoch",
@@ -172,12 +186,14 @@ def main() -> None:
     trainer.model.print_trainable_parameters()
     trainer.train()
 
-    ADAPTER_DIR.mkdir(parents=True, exist_ok=True)
-    trainer.model.save_pretrained(str(ADAPTER_DIR))
-    tokenizer.save_pretrained(str(ADAPTER_DIR))
+    adapter_dir.mkdir(parents=True, exist_ok=args.smoke)
+    trainer.model.save_pretrained(str(adapter_dir))
+    tokenizer.save_pretrained(str(adapter_dir))
 
-    peak_vram_gb = torch.cuda.max_memory_allocated() / (1024**3) if torch.cuda.is_available() else 0.0
-    print(f"Saved LoRA adapter to {ADAPTER_DIR}. Peak VRAM: {peak_vram_gb:.2f} GB")
+    peak_vram_gb = (
+        torch.cuda.max_memory_allocated() / (1024**3) if torch.cuda.is_available() else 0.0
+    )
+    print(f"Saved LoRA adapter to {adapter_dir}. Peak VRAM: {peak_vram_gb:.2f} GB")
 
 
 if __name__ == "__main__":

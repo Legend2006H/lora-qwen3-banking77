@@ -49,20 +49,20 @@ def _setup_mocked_train(
     """Monkeypatch train.py paths, dataset loader, HF loaders, and SFTTrainer."""
     outputs_dir = tmp_path / "outputs"
     outputs_dir.mkdir(parents=True)
-    (outputs_dir / "results.json").write_text(json.dumps({"baselines_val": {}}), encoding="utf-8")
+    baselines = {"tfidf_logreg": {"accuracy": 0.8}, "base_qwen3_zeroshot": {"accuracy": 0.0}}
+    (outputs_dir / "results.json").write_text(
+        json.dumps({"baselines_val": baselines}), encoding="utf-8"
+    )
 
-    adapter_dir = outputs_dir / "adapter"
-    checkpoints_dir = outputs_dir / "checkpoints"
+    run_dir = outputs_dir / "smoke" if "--smoke" in argv else outputs_dir
+    adapter_dir = run_dir / "adapter"
+    checkpoints_dir = run_dir / "checkpoints"
 
     monkeypatch.setattr(train, "DATA_DIR", sample_jsonl_dir)
     monkeypatch.setattr(train, "OUTPUTS_DIR", outputs_dir)
-    monkeypatch.setattr(train, "ADAPTER_DIR", adapter_dir)
-    monkeypatch.setattr(train, "CHECKPOINTS_DIR", checkpoints_dir)
     monkeypatch.setattr(sys, "argv", argv)
     monkeypatch.delenv("USE_HUB_KERNELS", raising=False)
-    monkeypatch.setattr(
-        chunked_logprob, "_TRITON_AVAILABLE", chunked_logprob._TRITON_AVAILABLE
-    )
+    monkeypatch.setattr(chunked_logprob, "_TRITON_AVAILABLE", chunked_logprob._TRITON_AVAILABLE)
 
     captured: dict = {
         "outputs_dir": outputs_dir,
@@ -131,6 +131,9 @@ def test_train_locked_lora_and_sft_config(
     captured = _setup_mocked_train(
         tmp_path, sample_jsonl_dir, monkeypatch, argv, train_size=3000, val_size=500
     )
+    if "--smoke" in argv:
+        (captured["outputs_dir"] / "adapter").mkdir()
+        (captured["outputs_dir"] / "checkpoints").mkdir()
 
     train.main()
 
@@ -150,7 +153,9 @@ def test_train_locked_lora_and_sft_config(
     assert captured["tok_from_pretrained"] == (train.MODEL_NAME, {})
     has_cuda = torch.cuda.is_available()
     supports_bf16 = has_cuda and torch.cuda.is_bf16_supported()
-    expected_dtype = torch.bfloat16 if supports_bf16 else (torch.float16 if has_cuda else torch.float32)
+    expected_dtype = (
+        torch.bfloat16 if supports_bf16 else (torch.float16 if has_cuda else torch.float32)
+    )
     assert captured["model_from_pretrained"] == (
         train.MODEL_NAME,
         {"dtype": expected_dtype, "device_map": "auto" if has_cuda else None},
@@ -182,19 +187,20 @@ def test_train_locked_lora_and_sft_config(
     assert sft_cfg.output_dir == str(checkpoints_dir)
     assert sft_cfg.num_train_epochs == expected_epochs
     assert sft_cfg.learning_rate == pytest.approx(2e-4)
-    assert str(sft_cfg.lr_scheduler_type).endswith("COSINE") or sft_cfg.lr_scheduler_type == "cosine"
     assert (
-        getattr(sft_cfg, "warmup_ratio", None) == pytest.approx(0.03)
-        or getattr(sft_cfg, "warmup_steps", None) == pytest.approx(0.03)
+        str(sft_cfg.lr_scheduler_type).endswith("COSINE") or sft_cfg.lr_scheduler_type == "cosine"
     )
+    assert getattr(sft_cfg, "warmup_ratio", None) == pytest.approx(0.03) or getattr(
+        sft_cfg, "warmup_steps", None
+    ) == pytest.approx(0.03)
     assert sft_cfg.per_device_train_batch_size == 4
     assert sft_cfg.gradient_accumulation_steps == 4
     assert sft_cfg.per_device_eval_batch_size == 4
     assert sft_cfg.prediction_loss_only is True
     assert sft_cfg.max_length == 256
     assert sft_cfg.bf16 is supports_bf16
-    assert sft_cfg.gradient_checkpointing is True
-    assert sft_cfg.gradient_checkpointing_kwargs == {"use_reentrant": False}
+    assert sft_cfg.activation_checkpointing is True
+    assert sft_cfg.activation_checkpointing_kwargs == {"use_reentrant": False}
     expected_optim = "adamw_torch_fused" if has_cuda else "adamw_torch"
     assert str(sft_cfg.optim).endswith(expected_optim) or sft_cfg.optim == expected_optim
     assert getattr(sft_cfg.eval_strategy, "value", sft_cfg.eval_strategy) == "epoch"
@@ -220,6 +226,23 @@ def test_train_locked_lora_and_sft_config(
     trainer_instance.train.assert_called_once_with()
     trainer_instance.model.save_pretrained.assert_called_once_with(str(adapter_dir))
     fake_tok.save_pretrained.assert_called_once_with(str(adapter_dir))
+
+
+@pytest.mark.parametrize("existing", ["adapter", "checkpoints", "final_test", "empty_baselines"])
+def test_full_training_protects_existing_runs(tmp_path, sample_jsonl_dir, monkeypatch, existing):
+    run = _setup_mocked_train(tmp_path, sample_jsonl_dir, monkeypatch, ["train.py"], 100, 20)
+    path = run["outputs_dir"] / "results.json"
+    results = json.loads(path.read_text())
+    if existing == "empty_baselines":
+        results["baselines_val"] = {}
+    elif existing == "final_test":
+        results["final_test"] = {}
+    else:
+        (run["outputs_dir"] / existing).mkdir()
+    path.write_text(json.dumps(results))
+    with pytest.raises(ValueError if existing == "empty_baselines" else FileExistsError):
+        train.main()
+    assert "load_dataset_args" not in run
 
 
 def test_train_smoke_clamps_to_smaller_splits(

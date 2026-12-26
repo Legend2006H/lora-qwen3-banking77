@@ -5,6 +5,9 @@ data/
 # Trained LoRA weights & checkpoints (recreated by src/train.py)
 outputs/adapter/
 outputs/checkpoints/
+outputs/smoke/
+outputs/predictions.jsonl
+outputs/*.lock
 
 # Python caches & local virtual environment
 __pycache__/

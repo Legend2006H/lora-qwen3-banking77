@@ -9,12 +9,13 @@ WHY THIS MODULE EXISTS:
 """
 
 import json
+import os
 import re
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
-OUTPUTS_DIR = PROJECT_ROOT / "outputs"
+OUTPUTS_DIR = Path(os.environ.get("BANKING77_OUTPUTS") or PROJECT_ROOT / "outputs").resolve()
 
 MODEL_NAME = "Qwen/Qwen3-0.6B"
 
