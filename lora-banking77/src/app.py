@@ -8,7 +8,13 @@ Run with: `uvicorn src.app:app --host 127.0.0.1 --port 8000`
 """
 
 import json
+import os
 from contextlib import asynccontextmanager
+
+# Optional Hub kernels can require Triton, which is absent in this Windows environment.
+# Set this before importing the model stack so the demo uses native PyTorch layers.
+# Avoid Triton C-compiler errors and Hub kernel fetches unless explicitly enabled.
+os.environ.setdefault("USE_HUB_KERNELS", "NO")
 
 import torch
 from fastapi import FastAPI, HTTPException

@@ -40,13 +40,13 @@ Small language models like `Qwen3-0.6B` (0.6B parameters) struggle out-of-the-bo
 
 ---
 
-## Results (3,080 Sealed Test Set — Leave Blank Until Eval)
+## Results (3,080 Sealed Test Set)
 
 | Model | Accuracy | Macro-F1 | Valid-Label Rate | Notes |
 |---|---:|---:|---:|---|
-| Base `Qwen3-0.6B` (zero-shot) | `___%` | `___` | `___%` | Target/Expected: `<20%` |
-| `Qwen3-0.6B` + LoRA (ours) | `___%` | `___` | `___%` | Target: `55–70%` after 3 epochs |
-| TF-IDF + Logistic Regression | `___%` | `___` | `100.0%` | Traditional linear baseline |
+| Base `Qwen3-0.6B` (zero-shot) | `0.00%` | `0.0000` | `0.00%` | Sealed test (3,080); `val (500)` was also `0.00%` / `0.0000` / `0.00%` |
+| `Qwen3-0.6B` + LoRA (ours) | `92.60%` | `0.9271` | `99.74%` | Sealed test (3,080) |
+| TF-IDF + Logistic Regression | `88.93%` | `0.8848` | `100.00%` | Measured on `val (1,003)`, not sealed test (linear baseline) |
 
 *(Reference only—not used as our model: `WaseemGh98/waseem-bankassist-qwen3-lora` is a public adapter for comparison/sanity reference only.)*
 
@@ -81,6 +81,6 @@ uvicorn src.app:app --host 127.0.0.1 --port 8000
 
 1. **Narrow domain:** Only classifies the 77 Banking77 intents; out-of-domain queries are forced into one of the 77 labels or fail validation.
 2. **Not a chatbot:** Outputs a single intent string, not conversational banking support.
-3. **Confusable intents:** Even at 55–70% accuracy, ~1 in 3 queries with subtle phrasing differences (e.g., `card_arrival` vs. `card_delivery_estimate`) will be misclassified.
+3. **Confusable intents:** Even at `92.60%` accuracy (`7.40%` error rate on `test (3,080)`), closely related intents with subtle phrasing differences still get confused, and a small fraction of outputs fall outside the 77 canonical labels (`99.74%` valid-label rate, ~8 invalid of 3,080). In the first 10 saved errors from label-grouped `test.jsonl` (`outputs/failures.json`, not a random sample of all errors), 6 of 10 confuse `card_arrival` with `card_delivery_estimate`, alongside `card_payment_wrong_exchange_rate` vs. `card_payment_fee_charged`/`exchange_rate`, `card_arrival` vs. `lost_or_stolen_card`, and one invalid/OOV prediction (`exchange_rate` -> `exchange_timing`, which is not in `data/labels.json`).
 4. **Small base model:** Tied to `Qwen3-0.6B` capacity and English-only short customer queries.
 5. **Traditional baseline trade-off:** TF-IDF + Logistic Regression is much faster and often competitive on closed-set keyword classification; this project showcases *generative LLM LoRA adaptation*, not beating linear models at any cost.
