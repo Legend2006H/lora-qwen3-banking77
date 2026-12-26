@@ -34,7 +34,7 @@ def _configure_no_compiler_fallback() -> None:
     # them so transformers runs native PyTorch layers and TRL uses _forward_tile/_backward_tile.
     os.environ.setdefault("USE_HUB_KERNELS", "NO")
     try:
-        import trl.kernels.chunked_logprob as chunked_logprob
+        from trl.kernels import chunked_logprob
 
         if hasattr(chunked_logprob, "_TRITON_AVAILABLE"):
             chunked_logprob._TRITON_AVAILABLE = False

@@ -13,9 +13,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src import app as app_module  # noqa: E402
-from src.prepare_data import format_record  # noqa: E402
-from src.utils import MODEL_NAME, MODEL_REVISION, SYSTEM_PROMPT, clean_prediction  # noqa: E402
+from src import app as app_module
+from src.prepare_data import format_record
+from src.utils import MODEL_NAME, MODEL_REVISION, SYSTEM_PROMPT, clean_prediction
 
 
 @pytest.mark.parametrize(

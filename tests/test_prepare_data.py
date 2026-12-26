@@ -5,9 +5,8 @@ import sys
 from pathlib import Path
 from unittest.mock import MagicMock
 
-import pytest
-
 import prepare_data
+import pytest
 from utils import SYSTEM_PROMPT, load_jsonl
 
 

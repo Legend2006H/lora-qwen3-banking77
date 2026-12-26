@@ -1,0 +1,32 @@
+name: Tests
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HF_HUB_OFFLINE: "1"
+      CUDA_VISIBLE_DEVICES: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: lora-banking77/requirements.txt
+      - name: Install CPU dependencies
+        run: |
+          python -m pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r lora-banking77/requirements.txt ruff==0.17.8
+      - name: Check source and formatting
+        run: |
+          ruff check tests lora-banking77/src lora-banking77/tests
+          ruff format --check tests lora-banking77/src lora-banking77/tests
+          node --check --input-type=module < lora-banking77/web/app.js
+          node --check --input-type=module < lora-banking77/web/report.js
+      - name: Run offline tests
+        run: python -m pytest

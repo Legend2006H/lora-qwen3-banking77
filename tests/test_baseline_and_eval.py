@@ -4,13 +4,12 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock
 
-import pytest
-import torch
-from sklearn.metrics import f1_score
-
 import baseline
 import evaluate
+import pytest
 import runtime
+import torch
+from sklearn.metrics import f1_score
 from utils import clean_prediction, load_jsonl
 
 

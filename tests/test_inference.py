@@ -1,9 +1,8 @@
 """Opt-in integration checks for the published weights. No training or test split required."""
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app import app
+from fastapi.testclient import TestClient
 
 pytestmark = pytest.mark.integration
 

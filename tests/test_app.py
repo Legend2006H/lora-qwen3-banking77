@@ -4,12 +4,11 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import app as app_module
 import pytest
+import runtime
 import torch
 from fastapi.testclient import TestClient
-
-import app as app_module
-import runtime
 
 
 def _make_mock_inference_objects(decoded_output: str):

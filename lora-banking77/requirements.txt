@@ -1,20 +1,13 @@
-# Core ML & fine-tuning stack
-# Install PyTorch with CUDA support first on your GPU machine:
-#   pip install torch --index-url https://download.pytorch.org/whl/cu128
-torch
-transformers
-peft
-trl
-datasets
-accelerate
-
-# Baseline & metrics
-scikit-learn
-
-# Local inference API & web demo
-fastapi
-uvicorn
-
-# Testing / Dev
-pytest
-httpx
+# Direct dependencies for the CPU installation and CI. For CUDA, use uv.lock.
+# Install the PyTorch CPU wheel first as described in the root README.
+torch==2.11.0
+transformers==5.27.0
+peft==0.22.0
+trl==1.20.0
+datasets==5.2.0
+accelerate==1.16.0
+scikit-learn==1.9.1
+fastapi==0.166.0
+uvicorn==0.56.0
+pytest==9.2.0
+httpx==0.29.0

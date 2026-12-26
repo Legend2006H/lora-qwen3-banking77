@@ -8,9 +8,8 @@ from unittest.mock import MagicMock
 
 import pytest
 import torch
-import trl.kernels.chunked_logprob as chunked_logprob
-
 import train
+from trl.kernels import chunked_logprob
 
 
 def test_train_enforces_results_json_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
