@@ -1,9 +1,11 @@
-# Generated datasets (recreated deterministically by src/prepare_data.py)
-data/
-!data/.gitkeep
+# Only the published label vocabulary is needed for inference.
+/data/*
+!/data/labels.json
 
-# Trained LoRA weights & checkpoints (recreated by src/train.py)
-outputs/adapter/
+# Only release the two files PEFT needs for inference.
+/outputs/adapter/*
+!/outputs/adapter/adapter_config.json
+!/outputs/adapter/adapter_model.safetensors
 outputs/checkpoints/
 outputs/smoke/
 outputs/predictions.jsonl

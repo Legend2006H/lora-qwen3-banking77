@@ -16,7 +16,9 @@ def _make_mock_tokenizer() -> MagicMock:
     tok.eos_token = "<|endoftext|>"
     tok.pad_token = None
 
-    def fake_apply_chat_template(messages, tokenize=False, add_generation_prompt=True, enable_thinking=False):
+    def fake_apply_chat_template(
+        messages, tokenize=False, add_generation_prompt=True, enable_thinking=False
+    ):
         user_msg = next(m["content"] for m in messages if m["role"] == "user")
         return f"<|im_start|>system\n{SYSTEM_PROMPT}<|im_end|>\n<|im_start|>user\n{user_msg}<|im_end|>\n<|im_start|>assistant\n"
 
@@ -61,6 +63,20 @@ def test_load_raw_splits_local_csv(sample_csv_dir: Path, monkeypatch: pytest.Mon
 def test_load_raw_splits_local_csv_missing_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(prepare_data, "LOCAL_CSV_DIR", tmp_path)
     with pytest.raises(FileNotFoundError):
+        prepare_data.load_raw_splits(local_csv=True)
+
+
+def test_csv_vocabulary_matches_released_labels(tmp_path, monkeypatch):
+    labels = json.loads((prepare_data.DATA_DIR / "labels.json").read_text())
+    (tmp_path / "banking77-train.csv").write_text(
+        "text,category\n" + "".join(f"query,{name}\n" for name in reversed(labels))
+    )
+    test_path = tmp_path / "banking77-test.csv"
+    test_path.write_text("text,category\nquery,card_arrival\n")
+    monkeypatch.setattr(prepare_data, "LOCAL_CSV_DIR", tmp_path)
+    assert prepare_data.load_raw_splits(local_csv=True)[-1] == labels
+    test_path.write_text("text,category\nquery,unknown_label\n")
+    with pytest.raises(ValueError, match="Unknown category"):
         prepare_data.load_raw_splits(local_csv=True)
 
 

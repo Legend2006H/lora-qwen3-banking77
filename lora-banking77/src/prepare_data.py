@@ -94,7 +94,10 @@ def load_raw_splits(
         print(f"Loading local CSVs from: {LOCAL_CSV_DIR}")
         train_texts, train_label_names = _read_csv_rows(train_csv)
         test_texts, test_label_names = _read_csv_rows(test_csv)
-        label_names = sorted(set(train_label_names) | set(test_label_names))
+        # Match the Hub ordering, including the capital R in Refund_not_showing_up.
+        label_names = sorted(set(train_label_names), key=str.casefold)
+        if set(test_label_names) - set(label_names):
+            raise ValueError("Unknown category outside the training vocabulary")
         label_to_id = {name: idx for idx, name in enumerate(label_names)}
         train_label_ids = [label_to_id[name] for name in train_label_names]
         test_label_ids = [label_to_id[name] for name in test_label_names]
@@ -116,15 +119,18 @@ def main() -> None:
     args = parse_args()
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-    train_texts, train_label_ids, test_texts, test_label_ids, label_names = (
-        load_raw_splits(local_csv=args.local_csv)
+    train_texts, train_label_ids, test_texts, test_label_ids, label_names = load_raw_splits(
+        local_csv=args.local_csv
     )
-    assert len(label_names) == 77, f"Expected 77 labels, got {len(label_names)}"
+    if len(label_names) != 77 or len(set(label_names)) != 77:
+        raise ValueError("Expected 77 unique Banking77 labels")
 
-    # Save canonical 77-label list so eval and serving check against the exact same set.
-    (DATA_DIR / "labels.json").write_text(
-        json.dumps(label_names, indent=2), encoding="utf-8"
-    )
+    labels_path = DATA_DIR / "labels.json"
+    if labels_path.exists():
+        if json.loads(labels_path.read_text(encoding="utf-8")) != label_names:
+            raise ValueError("Dataset labels differ from the published Banking77 vocabulary")
+    else:
+        labels_path.write_text(json.dumps(label_names, indent=2) + "\n", encoding="utf-8")
 
     print(f"Loading tokenizer: {MODEL_NAME}")
     tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
@@ -144,12 +150,10 @@ def main() -> None:
     )
 
     train_records = [
-        format_record(train_texts[i], label_names[train_label_ids[i]], tokenizer)
-        for i in tr_idx
+        format_record(train_texts[i], label_names[train_label_ids[i]], tokenizer) for i in tr_idx
     ]
     val_records = [
-        format_record(train_texts[i], label_names[train_label_ids[i]], tokenizer)
-        for i in val_idx
+        format_record(train_texts[i], label_names[train_label_ids[i]], tokenizer) for i in val_idx
     ]
     # Keep the 3,080 test examples sealed in data/test.jsonl for single final evaluation.
     test_records = [

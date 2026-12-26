@@ -1,0 +1,5 @@
+*.safetensors binary
+*.woff2 binary
+*.webp binary
+*.png binary
+*.json text eol=lf
