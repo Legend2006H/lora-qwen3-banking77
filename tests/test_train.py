@@ -150,7 +150,7 @@ def test_train_locked_lora_and_sft_config(
             "validation": str(sample_jsonl_dir / "val.jsonl"),
         }
     }
-    assert captured["tok_from_pretrained"] == (train.MODEL_NAME, {})
+    assert captured["tok_from_pretrained"] == (train.MODEL_NAME, {"revision": train.MODEL_REVISION})
     has_cuda = torch.cuda.is_available()
     supports_bf16 = has_cuda and torch.cuda.is_bf16_supported()
     expected_dtype = (
@@ -158,7 +158,11 @@ def test_train_locked_lora_and_sft_config(
     )
     assert captured["model_from_pretrained"] == (
         train.MODEL_NAME,
-        {"dtype": expected_dtype, "device_map": "auto" if has_cuda else None},
+        {
+            "revision": train.MODEL_REVISION,
+            "dtype": expected_dtype,
+            "device_map": "auto" if has_cuda else None,
+        },
     )
     assert fake_tok.pad_token == fake_tok.eos_token
     assert fake_model.config.use_cache is False

@@ -18,6 +18,7 @@ DATA_DIR = PROJECT_ROOT / "data"
 OUTPUTS_DIR = Path(os.environ.get("BANKING77_OUTPUTS") or PROJECT_ROOT / "outputs").resolve()
 
 MODEL_NAME = "Qwen/Qwen3-0.6B"
+MODEL_REVISION = "c1899de289a04d12100db370d81485cdf75e47ca"
 
 # Keep the system instruction short and identical across train, eval, and serving
 # so there is zero prompt mismatch between training and inference.

@@ -19,9 +19,9 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from trl import SFTConfig, SFTTrainer
 
 try:
-    from src.utils import DATA_DIR, MODEL_NAME, OUTPUTS_DIR
+    from src.utils import DATA_DIR, MODEL_NAME, MODEL_REVISION, OUTPUTS_DIR
 except ImportError:
-    from utils import DATA_DIR, MODEL_NAME, OUTPUTS_DIR
+    from utils import DATA_DIR, MODEL_NAME, MODEL_REVISION, OUTPUTS_DIR
 
 
 def _configure_no_compiler_fallback() -> None:
@@ -105,7 +105,7 @@ def main() -> None:
         epochs = 3
         print(f"Running FULL mode: {len(train_ds)} train / {len(val_ds)} val, 3 epochs.")
 
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME, revision=MODEL_REVISION)
     # WHY pad_token = eos_token:
     # Matches prepare_data.py and enables batch padding without altering vocab size.
     tokenizer.pad_token = tokenizer.eos_token
@@ -118,6 +118,7 @@ def main() -> None:
 
     model = AutoModelForCausalLM.from_pretrained(
         MODEL_NAME,
+        revision=MODEL_REVISION,
         dtype=model_dtype,
         device_map="auto" if has_cuda else None,
     )

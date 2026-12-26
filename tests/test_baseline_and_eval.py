@@ -10,6 +10,7 @@ from sklearn.metrics import f1_score
 
 import baseline
 import evaluate
+import runtime
 from utils import clean_prediction, load_jsonl
 
 
@@ -17,8 +18,11 @@ from utils import clean_prediction, load_jsonl
     ("raw", "expected"),
     [
         ("card_arrival", "card_arrival"),
-        ("  `\"lost_or_stolen_card\"'`  ", "lost_or_stolen_card"),
-        ("<think>let me reason about this\nstep 2</think>\ntransfer_timing\nextra", "transfer_timing"),
+        ('  `"lost_or_stolen_card"\'`  ', "lost_or_stolen_card"),
+        (
+            "<think>let me reason about this\nstep 2</think>\ntransfer_timing\nextra",
+            "transfer_timing",
+        ),
         ("<think>only thinking</think>   ", ""),
         ("", ""),
         ("\n\n  passcode_forgotten  \nignored second line", "passcode_forgotten"),
@@ -118,7 +122,14 @@ def test_evaluate_main_writes_failures_and_results(
 
     # Pre-populate outputs/results.json with baselines_val to verify preservation
     (outputs_dir / "results.json").write_text(
-        json.dumps({"baselines_val": {"tfidf_logreg": {"accuracy": 0.8}}}),
+        json.dumps(
+            {
+                "baselines_val": {
+                    "tfidf_logreg": {"accuracy": 0.8},
+                    "base_qwen3_zeroshot": {"accuracy": 0},
+                }
+            }
+        ),
         encoding="utf-8",
     )
 
@@ -130,11 +141,17 @@ def test_evaluate_main_writes_failures_and_results(
     preds = ["wrong_base"] * 12 + ["wrong_lora"] * 12
     fake_model, fake_tok = _make_fake_model_and_tokenizer(preds)
 
-    monkeypatch.setattr(evaluate.AutoTokenizer, "from_pretrained", lambda *a, **kw: fake_tok)
-    monkeypatch.setattr(evaluate.AutoModelForCausalLM, "from_pretrained", lambda *a, **kw: fake_model)
+    monkeypatch.setattr(runtime.AutoTokenizer, "from_pretrained", lambda *a, **kw: fake_tok)
+    base_loader = MagicMock(return_value=fake_model)
+    monkeypatch.setattr(runtime.AutoModelForCausalLM, "from_pretrained", base_loader)
     monkeypatch.setattr(evaluate.PeftModel, "from_pretrained", lambda base, path: fake_model)
 
     evaluate.main()
+
+    assert base_loader.call_count == 1
+    assert len(load_jsonl(outputs_dir / "predictions.jsonl")) == len(test_rows)
+    with pytest.raises(FileExistsError, match="already recorded"):
+        evaluate.main()
 
     failures = json.loads((outputs_dir / "failures.json").read_text(encoding="utf-8"))
     assert len(failures) == 10
@@ -162,10 +179,8 @@ def _patch_baseline_hf(monkeypatch: pytest.MonkeyPatch, fake_model, fake_tok) ->
         calls["model"] = (model_name, kwargs)
         return fake_model
 
-    monkeypatch.setattr(baseline.AutoTokenizer, "from_pretrained", fake_tok_from_pretrained)
-    monkeypatch.setattr(
-        baseline.AutoModelForCausalLM, "from_pretrained", fake_model_from_pretrained
-    )
+    monkeypatch.setattr(runtime.AutoTokenizer, "from_pretrained", fake_tok_from_pretrained)
+    monkeypatch.setattr(runtime.AutoModelForCausalLM, "from_pretrained", fake_model_from_pretrained)
     return calls
 
 
@@ -176,7 +191,7 @@ def test_run_base_qwen_zeroshot_setup_and_scoring(
     # 1 clean exact match, 1 <think>-wrapped exact match, 1 valid wrong label, 1 invalid label
     raw_preds = [
         val_rows[0]["label"],
-        f"<think>internal reasoning</think>\n  `\"{val_rows[1]['label']}\"`\nextra line",
+        f'<think>internal reasoning</think>\n  `"{val_rows[1]["label"]}"`\nextra line',
         val_rows[0]["label"],
         "<think>hmm</think>invented_intent",
     ]
@@ -187,18 +202,17 @@ def test_run_base_qwen_zeroshot_setup_and_scoring(
 
     metrics = baseline.run_base_qwen_zeroshot(val_rows, sample_labels)
 
-    assert calls["tokenizer"] == (baseline.MODEL_NAME, {})
-    assert calls["model"] == (
-        baseline.MODEL_NAME,
-        {"torch_dtype": torch.bfloat16, "device_map": "auto"},
-    )
+    assert calls["tokenizer"] == (baseline.MODEL_NAME, {"revision": runtime.MODEL_REVISION})
+    assert calls["model"][0] == baseline.MODEL_NAME
+    assert calls["model"][1]["use_kernels"] is False
+    assert calls["model"][1]["revision"] == runtime.MODEL_REVISION
     assert fake_tok.pad_token == fake_tok.eos_token
     assert fake_tok.padding_side == "left"
     fake_model.eval.assert_called_once()
 
     gen_kwargs = fake_model.generate.call_args.kwargs
     assert gen_kwargs["do_sample"] is False
-    assert gen_kwargs["max_new_tokens"] == baseline.MAX_NEW_TOKENS
+    assert gen_kwargs["max_new_tokens"] == runtime.MAX_NEW_TOKENS
     assert gen_kwargs["pad_token_id"] == fake_tok.pad_token_id
     assert gen_kwargs["eos_token_id"] == fake_tok.eos_token_id
 
@@ -215,7 +229,9 @@ def test_run_base_qwen_zeroshot_setup_and_scoring(
         "__INVALID__",
     ]
     expected_macro_f1 = round(
-        float(f1_score(y_true, y_pred_scored, labels=sample_labels, average="macro", zero_division=0)),
+        float(
+            f1_score(y_true, y_pred_scored, labels=sample_labels, average="macro", zero_division=0)
+        ),
         4,
     )
 
@@ -317,10 +333,43 @@ def test_baseline_main_writes_results_json(
     assert 0.0 <= qwen["macro_f1"] <= 1.0
 
 
-def test_baseline_main_raises_if_data_missing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
+def test_baseline_main_raises_if_data_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(baseline, "DATA_DIR", tmp_path / "missing_data")
     monkeypatch.setattr(baseline, "OUTPUTS_DIR", tmp_path / "outputs")
     with pytest.raises(FileNotFoundError):
         baseline.main()
+
+
+def test_completed_run_is_protected_before_loading_data(tmp_path, monkeypatch):
+    path = tmp_path / "results.json"
+    path.write_text('{"final_test": {"original": true}}')
+    for module in (baseline, evaluate):
+        monkeypatch.setattr(module, "OUTPUTS_DIR", tmp_path)
+        monkeypatch.setattr(module, "DATA_DIR", tmp_path / "absent")
+    monkeypatch.setattr(evaluate, "ADAPTER_DIR", tmp_path)
+    for invoke in (baseline.main, evaluate.main):
+        with pytest.raises(FileExistsError):
+            invoke()
+    assert json.loads(path.read_text()) == {"final_test": {"original": True}}
+
+
+def test_validation_reports_errors_without_test_file(tmp_path, sample_jsonl_dir, monkeypatch):
+    (sample_jsonl_dir / "test.jsonl").unlink()
+    rows = load_jsonl(sample_jsonl_dir / "val.jsonl")
+    preds = [row["label"] for row in rows]
+    preds[1] = "outside_labels"
+    model, tok = _make_fake_model_and_tokenizer(preds)
+    monkeypatch.setattr(evaluate, "DATA_DIR", sample_jsonl_dir)
+    monkeypatch.setattr(evaluate, "OUTPUTS_DIR", tmp_path)
+    monkeypatch.setattr(evaluate, "ADAPTER_DIR", tmp_path)
+    monkeypatch.setattr(evaluate, "load_base", lambda: model)
+    monkeypatch.setattr(evaluate, "load_tokenizer", lambda: tok)
+    monkeypatch.setattr(evaluate.PeftModel, "from_pretrained", lambda base, path: model)
+    evaluate.main(validation=True)
+    report = json.loads((tmp_path / "validation.json").read_text())
+    assert report["metrics"]["accuracy"] == 0.75
+    assert report["by_intent"][rows[1]["label"]]["recall"] == 0
+    assert report["confusions"] == [
+        {"expected": rows[1]["label"], "predicted": "outside_labels", "count": 1}
+    ]
+    assert not (tmp_path / "results.json").exists()

@@ -1,157 +1,107 @@
-"""
-Single final evaluation on the sealed 3,080-example test set.
+"""Compare base Qwen and LoRA once for a fresh run, or inspect validation errors."""
 
-WHY THIS SCRIPT EXISTS:
-Compares frozen Base Qwen3-0.6B vs. our trained LoRA adapter (outputs/adapter/)
-on data/test.jsonl using identical greedy decoding, computing:
-- Exact-match Accuracy
-- Macro-F1 across all 77 canonical Banking77 labels
-- Valid-Label Rate (% of outputs that match one of the 77 labels)
-- 10 real failure examples saved to outputs/failures.json
-"""
-
-import gc
+import argparse
 import json
+from collections import Counter
 
-import torch
 from peft import PeftModel
-from sklearn.metrics import accuracy_score, f1_score
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from sklearn.metrics import classification_report
 
-try:
-    from src.utils import DATA_DIR, MODEL_NAME, OUTPUTS_DIR, clean_prediction, load_jsonl
-except ImportError:
-    from utils import DATA_DIR, MODEL_NAME, OUTPUTS_DIR, clean_prediction, load_jsonl
+if __package__:
+    from .runtime import load_base, load_tokenizer
+    from .scoring import evaluate_model
+    from .utils import DATA_DIR, OUTPUTS_DIR, load_jsonl, save_jsonl
+else:
+    from runtime import load_base, load_tokenizer
+    from scoring import evaluate_model
+    from utils import DATA_DIR, OUTPUTS_DIR, load_jsonl, save_jsonl
 
 ADAPTER_DIR = OUTPUTS_DIR / "adapter"
-MAX_NEW_TOKENS = 20
-BATCH_SIZE = 16
 
 
-def evaluate_model(
-    model: AutoModelForCausalLM,
-    tokenizer: AutoTokenizer,
-    rows: list[dict],
-    labels: list[str],
-) -> tuple[dict, list[str]]:
-    """Run greedy decoding on all test rows and compute exact-match metrics."""
-    label_set = set(labels)
-    preds = []
-
-    model.eval()
-    with torch.no_grad():
-        for i in range(0, len(rows), BATCH_SIZE):
-            batch = rows[i : i + BATCH_SIZE]
-            inputs = tokenizer(
-                [r["prompt"] for r in batch],
-                return_tensors="pt",
-                padding=True,
-            ).to(model.device)
-            prompt_len = inputs["input_ids"].shape[1]
-
-            out_ids = model.generate(
-                **inputs,
-                max_new_tokens=MAX_NEW_TOKENS,
-                do_sample=False,
-                pad_token_id=tokenizer.pad_token_id,
-                eos_token_id=tokenizer.eos_token_id,
-            )
-            for seq in out_ids:
-                decoded = tokenizer.decode(seq[prompt_len:], skip_special_tokens=True)
-                preds.append(clean_prediction(decoded))
-
-    y_true = [r["label"] for r in rows]
-    valid_count = sum(1 for p in preds if p in label_set)
-    # Map invalid generations to "__INVALID__" so they penalize macro-F1 honestly.
-    y_pred_scored = [p if p in label_set else "__INVALID__" for p in preds]
-
-    metrics = {
-        "split": f"test ({len(rows)})",
-        "accuracy": round(float(accuracy_score(y_true, preds)), 4),
-        "macro_f1": round(
-            float(
-                f1_score(
-                    y_true, y_pred_scored, labels=labels, average="macro", zero_division=0
-                )
-            ),
-            4,
-        ),
-        "valid_label_rate": round(valid_count / len(rows), 4),
+def validate(labels: list[str]) -> dict:
+    """Produce a repeatable validation report without opening the test split."""
+    rows = load_jsonl(DATA_DIR / "val.jsonl")
+    model = PeftModel.from_pretrained(load_base(), str(ADAPTER_DIR))
+    metrics, predictions = evaluate_model(model, load_tokenizer(), rows, labels, split="val")
+    truth = [row["label"] for row in rows]
+    details = classification_report(
+        truth, predictions, labels=labels, output_dict=True, zero_division=0
+    )
+    mistakes = Counter((a, b) for a, b in zip(truth, predictions, strict=True) if a != b)
+    report = {
+        "metrics": metrics,
+        "by_intent": {name: details[name] for name in labels},
+        "confusions": [
+            {"expected": a, "predicted": b, "count": n} for (a, b), n in mistakes.most_common()
+        ],
     }
-    return metrics, preds
+    path = OUTPUTS_DIR / "validation.json"
+    path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(f"Validation report saved to {path}")
+    return metrics
 
 
-def free_gpu_memory(*objs: object) -> None:
-    """Explicitly release model weights before loading the next model (16GB RAM / 8GB VRAM)."""
-    for obj in objs:
-        del obj
-    gc.collect()
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
-
-
-def main() -> None:
-    if not ADAPTER_DIR.exists():
-        raise FileNotFoundError(
-            f"{ADAPTER_DIR} not found. Run `python src/train.py` before evaluating."
+def final_test() -> dict:
+    path = OUTPUTS_DIR / "results.json"
+    failures = OUTPUTS_DIR / "failures.json"
+    predictions = OUTPUTS_DIR / "predictions.jsonl"
+    results = json.loads(path.read_text(encoding="utf-8"))
+    if "final_test" in results or predictions.exists() or failures.exists():
+        raise FileExistsError(
+            "Final evaluation already recorded. Use --validation for repeatable checks."
         )
+    if not {"tfidf_logreg", "base_qwen3_zeroshot"}.issubset(results.get("baselines_val", {})):
+        raise ValueError("Record both baselines before final evaluation")
 
+    marker = OUTPUTS_DIR / "evaluation.lock"
+    if marker.exists():
+        raise FileExistsError("A final evaluation has already started for this run")
+    if not (DATA_DIR / "test.jsonl").is_file():
+        raise FileNotFoundError("Prepare the Banking77 splits before evaluating")
     labels = json.loads((DATA_DIR / "labels.json").read_text(encoding="utf-8"))
-    test_rows = load_jsonl(DATA_DIR / "test.jsonl")
+    tokenizer = load_tokenizer()
+    base = load_base()
+    # Reserve this run before reading the sealed split, even across concurrent invocations.
+    marker.touch(exist_ok=False)
+    rows = load_jsonl(DATA_DIR / "test.jsonl")
+    print(f"1/2 Evaluating base Qwen on {len(rows)} rows...")
+    base_metrics, base_preds = evaluate_model(base, tokenizer, rows, labels)
+    # Attach LoRA only after base scoring. A second copy of Qwen would waste GPU memory.
+    print("2/2 Evaluating the adapter...")
+    model = PeftModel.from_pretrained(base, str(ADAPTER_DIR))
+    metrics, preds = evaluate_model(model, tokenizer, rows, labels)
+    records = [
+        {
+            "text": row["text"],
+            "true_label": row["label"],
+            "base_prediction": b,
+            "lora_prediction": p,
+        }
+        for row, b, p in zip(rows, base_preds, preds, strict=True)
+    ]
+    save_jsonl(predictions, records)
+    errors = [r for r in records if r["true_label"] != r["lora_prediction"]]
+    failures.write_text(json.dumps(errors[:10], indent=2) + "\n", encoding="utf-8")
+    results["final_test"] = {"base_qwen3_zeroshot": base_metrics, "lora_qwen3": metrics}
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(path)
+    return results["final_test"]
 
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-    tokenizer.pad_token = tokenizer.eos_token
-    tokenizer.padding_side = "left"
 
-    print(f"1/2 Evaluating Base {MODEL_NAME} on {len(test_rows)} sealed test queries...")
-    base_model = AutoModelForCausalLM.from_pretrained(
-        MODEL_NAME,
-        torch_dtype=torch.bfloat16,
-        device_map="auto",
-    )
-    base_metrics, base_preds = evaluate_model(base_model, tokenizer, test_rows, labels)
-    free_gpu_memory(base_model)
-
-    print(f"2/2 Evaluating LoRA adapter ({ADAPTER_DIR}) on {len(test_rows)} sealed test queries...")
-    lora_base = AutoModelForCausalLM.from_pretrained(
-        MODEL_NAME,
-        torch_dtype=torch.bfloat16,
-        device_map="auto",
-    )
-    lora_model = PeftModel.from_pretrained(lora_base, str(ADAPTER_DIR))
-    lora_metrics, lora_preds = evaluate_model(lora_model, tokenizer, test_rows, labels)
-    free_gpu_memory(lora_model, lora_base)
-
-    # Collect 10 real failure examples where the LoRA model got the intent wrong.
-    failures = []
-    for row, base_p, lora_p in zip(test_rows, base_preds, lora_preds):
-        if lora_p != row["label"]:
-            failures.append(
-                {
-                    "text": row["text"],
-                    "true_label": row["label"],
-                    "base_prediction": base_p,
-                    "lora_prediction": lora_p,
-                }
-            )
-            if len(failures) >= 10:
-                break
-
-    (OUTPUTS_DIR / "failures.json").write_text(
-        json.dumps(failures, indent=2), encoding="utf-8"
-    )
-
-    results_path = OUTPUTS_DIR / "results.json"
-    results = json.loads(results_path.read_text(encoding="utf-8")) if results_path.exists() else {}
-    results["final_test"] = {
-        "base_qwen3_zeroshot": base_metrics,
-        "lora_qwen3": lora_metrics,
-    }
-    results_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
-
-    print("Saved final test metrics to outputs/results.json and 10 failures to outputs/failures.json")
-    print(json.dumps(results["final_test"], indent=2))
+def main(validation: bool = False) -> None:
+    if not ADAPTER_DIR.is_dir():
+        raise FileNotFoundError(f"Missing adapter directory at {ADAPTER_DIR}")
+    if validation:
+        labels = json.loads((DATA_DIR / "labels.json").read_text(encoding="utf-8"))
+        metrics = validate(labels)
+    else:
+        metrics = final_test()
+    print(json.dumps(metrics, indent=2))
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--validation", action="store_true", help="Score LoRA on val.jsonl only")
+    main(validation=parser.parse_args().validation)

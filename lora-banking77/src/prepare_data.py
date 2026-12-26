@@ -19,9 +19,16 @@ from sklearn.model_selection import train_test_split
 from transformers import AutoTokenizer
 
 try:
-    from src.utils import DATA_DIR, MODEL_NAME, PROJECT_ROOT, SYSTEM_PROMPT, save_jsonl
+    from src.utils import (
+        DATA_DIR,
+        MODEL_NAME,
+        MODEL_REVISION,
+        PROJECT_ROOT,
+        SYSTEM_PROMPT,
+        save_jsonl,
+    )
 except ImportError:
-    from utils import DATA_DIR, MODEL_NAME, PROJECT_ROOT, SYSTEM_PROMPT, save_jsonl
+    from utils import DATA_DIR, MODEL_NAME, MODEL_REVISION, PROJECT_ROOT, SYSTEM_PROMPT, save_jsonl
 
 DATASET_NAME = "PolyAI/banking77"
 LOCAL_CSV_DIR = PROJECT_ROOT.parent / "DATA"
@@ -133,7 +140,7 @@ def main() -> None:
         labels_path.write_text(json.dumps(label_names, indent=2) + "\n", encoding="utf-8")
 
     print(f"Loading tokenizer: {MODEL_NAME}")
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME, revision=MODEL_REVISION)
     # WHY pad_token = eos_token:
     # Causal LMs need a pad token for batched training/generation; reusing eos_token
     # avoids resizing the embedding matrix.
