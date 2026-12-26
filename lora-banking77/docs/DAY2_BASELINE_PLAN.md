@@ -1,6 +1,9 @@
 # Day 2 Implementation Plan: Pre-Training Baselines (`src/baseline.py`)
 
-> **Purpose:** Run and record honest pre-training baselines on the validation split (`data/val.jsonl`) **before** any LoRA fine-tuning begins: (1) TF-IDF + Logistic Regression on `9,000` train / `1,003` val, and (2) frozen `Qwen/Qwen3-0.6B` zero-shot on `500` val examples, saving both to `outputs/results.json`.  
+> Historical design notes. For current results, commands and release behavior, see the [project README](../../README.md).
+
+
+> **Purpose:** Run and record honest pre-training baselines on the validation split (`data/val.jsonl`) **before** any LoRA fine-tuning begins: (1) TF-IDF + Logistic Regression on `9,000` train / `1,003` val, and (2) frozen `Qwen/Qwen3-0.6B` zero-shot on `500` val examples, saving both to `outputs/results.json`.
 > **Rule:** Never train, tune, or evaluate on `data/test.jsonl` (3,080 rows) on Day 2, and never run `src/train.py` before `outputs/results.json` exists (`src/train.py` enforces this gate).
 
 ---
@@ -143,7 +146,7 @@ Module constants:
 ### Step 2.1 — Pre-Flight CPU Unit Tests (Mocked, Zero GPU/Disk Writes)
 Run the offline CPU tests covering `clean_prediction()` and `run_tfidf_baseline()` from the repository root:
 ```bash
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA
+cd <repository>
 CUDA_VISIBLE_DEVICES="" ~/.venvs/lora-banking77/bin/pytest -v tests/test_baseline_and_eval.py -k "clean_prediction or tfidf"
 ```
 **Expected outcome:** Both tests pass on CPU without touching `lora-banking77/outputs/`.
@@ -155,7 +158,7 @@ Run `src/baseline.py` with HF cache on Linux ext4:
 ```bash
 export HF_HOME="$HOME/.cache/huggingface"
 export TOKENIZERS_PARALLELISM=false
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA/lora-banking77
+cd <repository>/lora-banking77
 
 ~/.venvs/lora-banking77/bin/python src/baseline.py
 ```
@@ -171,7 +174,7 @@ Verify `outputs/results.json` schema, split names, metric bounds, and that `data
 ```bash
 CUDA_VISIBLE_DEVICES="" ~/.venvs/lora-banking77/bin/python -c "
 import json, sys
-sys.path.insert(0, '/mnt/c/Users/hrush/OneDrive/Desktop/LoRA/lora-banking77/src')
+sys.path.insert(0, '<repository>/lora-banking77/src')
 from utils import OUTPUTS_DIR
 
 res = json.loads((OUTPUTS_DIR / 'results.json').read_text(encoding='utf-8'))
@@ -198,10 +201,10 @@ print('Day 2 baselines_val verified:', res)
 ### Step 2.4 — CWD-Independence & Import Check
 Confirm `src/baseline.py` compiles and resolves `utils` identically from both the repository root and `lora-banking77/` (note: `baseline.py` has no CLI flags, so check import without executing `main()`):
 ```bash
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA
+cd <repository>
 ~/.venvs/lora-banking77/bin/python -c "import sys; sys.path.insert(0, 'lora-banking77'); import src.baseline as b; assert str(b.OUTPUTS_DIR).endswith('/lora-banking77/outputs')"
 
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA/lora-banking77
+cd <repository>/lora-banking77
 ~/.venvs/lora-banking77/bin/python -c "import sys; sys.path.insert(0, 'src'); import baseline as b; assert str(b.OUTPUTS_DIR).endswith('/lora-banking77/outputs')"
 echo 'Day 2 CWD-independence check OK'
 ```

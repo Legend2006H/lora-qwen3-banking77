@@ -1,13 +1,16 @@
 # Day 0 Implementation Plan: Environment & CPU Test Gate Check (Before Any Training)
 
-> **Purpose:** Verify your Python environment, CUDA/GPU `bf16` readiness, Hugging Face access, and CPU-side logic **before** preparing data (Day 1), running baselines (Day 2), or running `--smoke` training (Day 3).  
+> Historical design notes. For current results, commands and release behavior, see the [project README](../../README.md).
+
+
+> **Purpose:** Verify your Python environment, CUDA/GPU `bf16` readiness, Hugging Face access, and CPU-side logic **before** preparing data (Day 1), running baselines (Day 2), or running `--smoke` training (Day 3).
 > **Rule:** Zero training runs and zero sealed test evaluations happen in Day 0.
 
 ---
 
 ## 1. Current State Observed on Your Machine
-- **Virtual environment:** `/home/hrush/.venvs/lora-banking77` (Python `3.12.16`) is created.
-- **PyTorch CUDA:** `torch==2.11.0+cu128` (and CUDA 12.8 runtime libraries) is installed in `/home/hrush/.venvs/lora-banking77`.
+- **Virtual environment:** `~/.venvs/lora-banking77` (Python `3.12.16`) is created.
+- **PyTorch CUDA:** `torch==2.11.0+cu128` (and CUDA 12.8 runtime libraries) is installed in `~/.venvs/lora-banking77`.
 - **Remaining packages:** `transformers`, `peft`, `trl`, `datasets`, `accelerate`, `scikit-learn`, `fastapi`, `uvicorn` (from `lora-banking77/requirements.txt`) plus `pytest` and `httpx` (for CPU tests) still need to be installed into `~/.venvs/lora-banking77`.
 - **Project files:** All 16 docs and code skeletons exist in `lora-banking77/`.
 
@@ -19,7 +22,7 @@
 Install the ML, baseline, serving, and test packages into `~/.venvs/lora-banking77` without overwriting CUDA PyTorch:
 
 ```bash
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA/lora-banking77
+cd <repository>/lora-banking77
 uv pip install --python ~/.venvs/lora-banking77/bin/python \
   transformers peft trl datasets accelerate scikit-learn fastapi uvicorn pytest httpx
 ```

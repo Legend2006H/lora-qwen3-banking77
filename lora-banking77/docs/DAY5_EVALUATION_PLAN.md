@@ -1,6 +1,9 @@
 # Day 5 Implementation Plan: Single Final Evaluation (`src/evaluate.py`)
 
-> **Purpose:** Unseal `data/test.jsonl` (`3,080` queries) **once**, evaluate frozen Base `Qwen/Qwen3-0.6B` (zero-shot) vs. `Qwen/Qwen3-0.6B + LoRA` (`outputs/adapter/`) under identical greedy decoding, record exact-match Accuracy, Macro-F1, and Valid-Label Rate in `outputs/results.json`, save `10` real failure examples to `outputs/failures.json`, and update `README.md` with honest measured numbers.  
+> Historical design notes. For current results, commands and release behavior, see the [project README](../../README.md).
+
+
+> **Purpose:** Unseal `data/test.jsonl` (`3,080` queries) **once**, evaluate frozen Base `Qwen/Qwen3-0.6B` (zero-shot) vs. `Qwen/Qwen3-0.6B + LoRA` (`outputs/adapter/`) under identical greedy decoding, record exact-match Accuracy, Macro-F1, and Valid-Label Rate in `outputs/results.json`, save `10` real failure examples to `outputs/failures.json`, and update `README.md` with honest measured numbers.
 > **Rule:** `data/test.jsonl` is evaluated **only once** after all training and hyperparameter decisions are final. Never tune on `test.jsonl`, never re-train to chase test metrics, and never invent or hardcode numbers in `README.md`.
 
 ---
@@ -134,7 +137,7 @@ metrics = {
 ### Step 5.1 — Pre-Flight CPU Unit Tests & CLI Check
 Verify `clean_prediction()`, `evaluate_model()`, `free_gpu_memory()`, `outputs/failures.json` capping at `10`, and `outputs/results.json` preservation on mocked CPU tests:
 ```bash
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA
+cd <repository>
 CUDA_VISIBLE_DEVICES="" ~/.venvs/lora-banking77/bin/pytest -v tests/test_baseline_and_eval.py
 ~/.venvs/lora-banking77/bin/python -m py_compile lora-banking77/src/evaluate.py
 ```
@@ -147,7 +150,7 @@ Confirm `outputs/adapter/` (from Day 4), `outputs/results.json` (`baselines_val`
 CUDA_VISIBLE_DEVICES="" ~/.venvs/lora-banking77/bin/python -c "
 import json
 import sys
-sys.path.insert(0, '/mnt/c/Users/hrush/OneDrive/Desktop/LoRA/lora-banking77/src')
+sys.path.insert(0, '<repository>/lora-banking77/src')
 from utils import DATA_DIR, OUTPUTS_DIR, load_jsonl
 
 assert (OUTPUTS_DIR / 'adapter' / 'adapter_model.safetensors').exists(), 'Missing trained adapter'
@@ -168,7 +171,7 @@ print('Pre-eval gate OK: adapter ready, baselines_val present, 3080 sealed test 
 ```bash
 export HF_HOME="$HOME/.cache/huggingface"
 export TOKENIZERS_PARALLELISM=false
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA/lora-banking77
+cd <repository>/lora-banking77
 
 ~/.venvs/lora-banking77/bin/python src/evaluate.py
 ```
@@ -185,7 +188,7 @@ Verify `outputs/results.json` preserved `baselines_val` and added `final_test`, 
 CUDA_VISIBLE_DEVICES="" ~/.venvs/lora-banking77/bin/python -c "
 import json
 import sys
-sys.path.insert(0, '/mnt/c/Users/hrush/OneDrive/Desktop/LoRA/lora-banking77/src')
+sys.path.insert(0, '<repository>/lora-banking77/src')
 from utils import OUTPUTS_DIR
 
 res = json.loads((OUTPUTS_DIR / 'results.json').read_text(encoding='utf-8'))

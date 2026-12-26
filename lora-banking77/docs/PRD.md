@@ -1,5 +1,8 @@
 # Product Requirements Document (PRD)
 
+> Historical design notes. For current results, commands and release behavior, see the [project README](../../README.md).
+
+
 ## What We Are Building
 A self-contained, reproducible machine learning project that fine-tunes `Qwen/Qwen3-0.6B` using LoRA on the `PolyAI/banking77` dataset (77 fine-grained banking customer support intents) and serves the resulting classifier through a local FastAPI web demo.
 

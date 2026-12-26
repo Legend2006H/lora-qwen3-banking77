@@ -1,6 +1,9 @@
 # Day 4 Implementation Plan: Full LoRA Training (`src/train.py`)
 
-> **Purpose:** Run the full 3-epoch LoRA fine-tuning of `Qwen/Qwen3-0.6B` on all `9,000` training examples (`data/train.jsonl`) with per-epoch validation on `1,003` examples (`data/val.jsonl`) using TRL `SFTTrainer`, selecting the best checkpoint by `eval_loss` and saving the final adapter to `outputs/adapter/`.  
+> Historical design notes. For current results, commands and release behavior, see the [project README](../../README.md).
+
+
+> **Purpose:** Run the full 3-epoch LoRA fine-tuning of `Qwen/Qwen3-0.6B` on all `9,000` training examples (`data/train.jsonl`) with per-epoch validation on `1,003` examples (`data/val.jsonl`) using TRL `SFTTrainer`, selecting the best checkpoint by `eval_loss` and saving the final adapter to `outputs/adapter/`.
 > **Rule:** Never train, tune, or inspect `data/test.jsonl` (`3,080` rows) during Day 4. `outputs/results.json` (from Day 2 `src/baseline.py`) must already exist, Day 3 `--smoke` (`src/train.py --smoke`) must have passed, and per `AGENTS.md`, obtain explicit user approval before launching the full GPU training run.
 
 ---
@@ -150,7 +153,7 @@ print(f"Saved LoRA adapter to {ADAPTER_DIR}. Peak VRAM: {peak_vram_gb:.2f} GB")
 ### Step 4.1 — Pre-Flight CPU Unit Tests & CLI Check
 Verify `src/train.py` passes all mocked CPU tests (baseline gate + locked LoRA/`SFTConfig` hyperparameters) and compiles cleanly:
 ```bash
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA
+cd <repository>
 CUDA_VISIBLE_DEVICES="" ~/.venvs/lora-banking77/bin/pytest -v tests/test_train.py
 ~/.venvs/lora-banking77/bin/python -m py_compile lora-banking77/src/train.py
 ~/.venvs/lora-banking77/bin/python lora-banking77/src/train.py --help >/dev/null
@@ -164,7 +167,7 @@ Confirm `outputs/results.json` contains `baselines_val`, `data/train.jsonl` and 
 ```bash
 export HF_HOME="$HOME/.cache/huggingface"
 export TOKENIZERS_PARALLELISM=false
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA/lora-banking77
+cd <repository>/lora-banking77
 
 ~/.venvs/lora-banking77/bin/python -c "
 import json, torch
@@ -190,7 +193,7 @@ print(f'Pre-flight OK: baselines present, 9000/1003 splits, GPU {torch.cuda.get_
 ```bash
 export HF_HOME="$HOME/.cache/huggingface"
 export TOKENIZERS_PARALLELISM=false
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA/lora-banking77
+cd <repository>/lora-banking77
 
 ~/.venvs/lora-banking77/bin/python src/train.py
 ```
@@ -209,7 +212,7 @@ Verify the saved adapter config matches the locked LoRA settings, `outputs/check
 CUDA_VISIBLE_DEVICES="" ~/.venvs/lora-banking77/bin/python -c "
 import json
 import sys
-sys.path.insert(0, '/mnt/c/Users/hrush/OneDrive/Desktop/LoRA/lora-banking77/src')
+sys.path.insert(0, '<repository>/lora-banking77/src')
 from utils import DATA_DIR, OUTPUTS_DIR
 
 adapter_dir = OUTPUTS_DIR / 'adapter'

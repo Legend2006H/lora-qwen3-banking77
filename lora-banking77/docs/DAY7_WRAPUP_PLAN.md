@@ -1,6 +1,9 @@
 # Day 7 Implementation Plan: Cleanup, Documentation Review & Local Wrap-Up
 
-> **Purpose:** Perform final end-to-end verification of the automated CPU test suite, confirm all reported metrics in `README.md` match actual `outputs/results.json` and `outputs/failures.json` artifacts with zero fabricated numbers, audit repository hygiene and `.gitignore` compliance, and document the project's limitations and production trade-offs.  
+> Historical design notes. For current results, commands and release behavior, see the [project README](../../README.md).
+
+
+> **Purpose:** Perform final end-to-end verification of the automated CPU test suite, confirm all reported metrics in `README.md` match actual `outputs/results.json` and `outputs/failures.json` artifacts with zero fabricated numbers, audit repository hygiene and `.gitignore` compliance, and document the project's limitations and production trade-offs.
 > **Rule:** Never fabricate or round up metrics, never commit large weights (`outputs/adapter/`, `outputs/checkpoints/`) or generated datasets (`data/*.jsonl`), and never create a GitHub repo or run `git push` unless explicitly instructed.
 
 ---
@@ -26,7 +29,7 @@ Before running Day 7 steps, confirm Days 0–6 are complete:
 ## 2. Detailed Design: Day 7 Verification & Wrap-Up Checks
 
 ### 2.1 Full Offline CPU Test Suite (`pytest`)
-Run the entire CPU test suite from the repository root (`/mnt/c/Users/hrush/OneDrive/Desktop/LoRA`), where `pyproject.toml` configures `pythonpath = ["."]`, `testpaths = ["tests"]`, and `addopts = "-q"`:
+Run the entire CPU test suite from the repository root (`<repository>`), where `pyproject.toml` configures `pythonpath = ["."]`, `testpaths = ["tests"]`, and `addopts = "-q"`:
 - `tests/test_prepare_data.py`: `format_record()`, `--local-csv`, stratified split sizes (`seed=42`), zero overlap.
 - `tests/test_baseline_and_eval.py`: `utils.clean_prediction()`, TF-IDF + LogisticRegression baseline, `evaluate.py` metrics & `failures.json` generation.
 - `tests/test_train.py`: `outputs/results.json` baseline gate, locked LoRA config (`r=16`, `lora_alpha=32`, `lora_dropout=0.05`, 7 target modules), `SFTConfig` hyperparameters (`3` epochs or `1` with `--smoke`, `lr=2e-4`, `cosine`, `warmup_ratio=0.03`, `max_length=256`, `bf16=True`, `adamw_torch_fused`).
@@ -78,7 +81,7 @@ Document and review the **5 key limitations** of this classifier:
 ### Step 7.1 — Re-Run Full Automated CPU Test Suite
 Run all CPU unit and API tests from the repository root:
 ```bash
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA
+cd <repository>
 CUDA_VISIBLE_DEVICES="" ~/.venvs/lora-banking77/bin/pytest -v
 CUDA_VISIBLE_DEVICES="" ~/.venvs/lora-banking77/bin/pytest -v lora-banking77/tests/test_day0_gate.py
 ```
@@ -89,7 +92,7 @@ CUDA_VISIBLE_DEVICES="" ~/.venvs/lora-banking77/bin/pytest -v lora-banking77/tes
 ### Step 7.2 — Verify `outputs/results.json`, `outputs/failures.json`, and `README.md` Consistency
 Run an automated consistency check confirming real numbers exist, no `___` placeholders remain in `README.md`, and `failures.json` has valid schema:
 ```bash
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA/lora-banking77
+cd <repository>/lora-banking77
 ~/.venvs/lora-banking77/bin/python -c "
 import json
 from pathlib import Path
@@ -122,7 +125,7 @@ print(f'Failures inspected: {len(failures)} real examples')
 ### Step 7.3 — Repository Hygiene & `.gitignore` Audit
 Check for accidental secrets, large tracked artifacts, or leftover cache/temp files:
 ```bash
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA
+cd <repository>
 
 # 1. Inspect large files (>10MB) across the workspace (should only be inside ignored outputs/adapter or outputs/checkpoints)
 find lora-banking77 -type f -size +10M
@@ -142,7 +145,7 @@ fi
 ### Step 7.4 — Optional Local Cache Cleanup
 Remove Python/pytest cache directories and temporary Day 1 check directories without deleting `outputs/results.json`, `outputs/failures.json`, or `outputs/adapter/`:
 ```bash
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA
+cd <repository>
 rm -rf /tmp/sft_day1_check .pytest_cache lora-banking77/.pytest_cache
 find lora-banking77 tests -type d -name "__pycache__" -exec rm -rf {} +
 echo 'Cache cleanup complete'

@@ -1,6 +1,9 @@
 # Day 1 Implementation Plan: Data Preparation & Chat Formatting (`src/utils.py`, `src/prepare_data.py`)
 
-> **Purpose:** Implement and verify the shared utilities (`src/utils.py`) and deterministic data-preparation pipeline (`src/prepare_data.py`) that transform `PolyAI/banking77` (or local `../../DATA/*.csv`) into Qwen3 chat-formatted JSONL splits (`9,000` train / `1,003` val / `3,080` sealed test) with assistant-only loss masking.  
+> Historical design notes. For current results, commands and release behavior, see the [project README](../../README.md).
+
+
+> **Purpose:** Implement and verify the shared utilities (`src/utils.py`) and deterministic data-preparation pipeline (`src/prepare_data.py`) that transform `PolyAI/banking77` (or local `../../DATA/*.csv`) into Qwen3 chat-formatted JSONL splits (`9,000` train / `1,003` val / `3,080` sealed test) with assistant-only loss masking.
 > **Rule:** Never train, tune, or inspect `data/test.jsonl` (3,080 rows) during Day 1–4. On Day 1, `test.jsonl` is formatted and sealed solely for the single-pass Day 5 evaluation (`src/evaluate.py`).
 
 ---
@@ -197,7 +200,7 @@ Each JSONL line has 4 keys:
 ### Step 1.1 — Pre-Flight CPU Unit Tests (Mocked, Zero Disk Writes)
 Run the offline data-prep, utils, and Day 0 tokenizer tests from the repository root:
 ```bash
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA
+cd <repository>
 CUDA_VISIBLE_DEVICES="" ~/.venvs/lora-banking77/bin/pytest -v tests/test_prepare_data.py tests/test_baseline_and_eval.py -k "prepare_data or clean_prediction"
 CUDA_VISIBLE_DEVICES="" ~/.venvs/lora-banking77/bin/pytest -v lora-banking77/tests/test_day0_gate.py
 ```
@@ -210,7 +213,7 @@ Run `prepare_data.py` with HF cache on Linux ext4:
 ```bash
 export HF_HOME="$HOME/.cache/huggingface"
 export TOKENIZERS_PARALLELISM=false
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA/lora-banking77
+cd <repository>/lora-banking77
 
 # Default (Hugging Face Hub PolyAI/banking77):
 ~/.venvs/lora-banking77/bin/python src/prepare_data.py
@@ -232,7 +235,7 @@ CUDA_VISIBLE_DEVICES="" ~/.venvs/lora-banking77/bin/python -c "
 import json
 from collections import Counter
 import sys
-sys.path.insert(0, '/mnt/c/Users/hrush/OneDrive/Desktop/LoRA/lora-banking77/src')
+sys.path.insert(0, '<repository>/lora-banking77/src')
 from utils import DATA_DIR, load_jsonl
 
 labels = json.loads((DATA_DIR / 'labels.json').read_text(encoding='utf-8'))
@@ -282,7 +285,7 @@ Verify on the actual generated `train.jsonl` and `val.jsonl` that `max_length=25
 ```bash
 CUDA_VISIBLE_DEVICES="" ~/.venvs/lora-banking77/bin/python -c "
 import sys
-sys.path.insert(0, '/mnt/c/Users/hrush/OneDrive/Desktop/LoRA/lora-banking77/src')
+sys.path.insert(0, '<repository>/lora-banking77/src')
 from datasets import load_dataset
 from transformers import AutoTokenizer, Qwen3Config, Qwen3ForCausalLM
 from trl import SFTConfig, SFTTrainer
@@ -327,11 +330,11 @@ print(f'Tokenization & SFTTrainer masking OK. Max comp={max_comp}, max full={max
 ### Step 1.5 — CWD-Independence Smoke Check
 Confirm `src/utils.py` anchors `PROJECT_ROOT`, `DATA_DIR`, and `OUTPUTS_DIR` identically—and `prepare_data.py --help` runs cleanly—from both the repository root and `lora-banking77/`:
 ```bash
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA
+cd <repository>
 ~/.venvs/lora-banking77/bin/python -c "import sys; sys.path.insert(0, 'lora-banking77/src'); import utils; assert str(utils.PROJECT_ROOT).endswith('/lora-banking77'); assert (utils.DATA_DIR / 'labels.json').exists(); assert utils.OUTPUTS_DIR == utils.PROJECT_ROOT / 'outputs'"
 ~/.venvs/lora-banking77/bin/python lora-banking77/src/prepare_data.py --help >/dev/null
 
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA/lora-banking77
+cd <repository>/lora-banking77
 ~/.venvs/lora-banking77/bin/python -c "from src import utils; assert str(utils.PROJECT_ROOT).endswith('/lora-banking77'); assert (utils.DATA_DIR / 'labels.json').exists(); assert utils.OUTPUTS_DIR == utils.PROJECT_ROOT / 'outputs'"
 ~/.venvs/lora-banking77/bin/python src/prepare_data.py --help >/dev/null
 echo 'CWD-independence check OK'

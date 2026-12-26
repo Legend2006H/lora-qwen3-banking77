@@ -1,14 +1,17 @@
 # Implementation Specification & Plan: LoRA Fine-Tuning Qwen3-0.6B on Banking77
 
-> **Status:** Planning & Research Complete — **Awaiting User Approval**  
-> **Scope:** Read-only specification. Zero repository files have been created or modified, zero packages installed, and zero training/serving runs executed.  
-> **Target Workspace:** `/mnt/c/Users/hrush/OneDrive/Desktop/LoRA` (local-only repository; no remote GitHub push)
+> Historical design notes. For current results, commands and release behavior, see the [project README](../README.md).
+
+
+> **Status:** Planning & Research Complete — **Awaiting User Approval**
+> **Scope:** Read-only specification. Zero repository files have been created or modified, zero packages installed, and zero training/serving runs executed.
+> **Target Workspace:** `<repository>` (local-only repository; no remote GitHub push)
 
 ---
 
 ## 1. Current Workspace & Environment Assessment
 
-### 1.1 Observed Workspace Contents (`/mnt/c/Users/hrush/OneDrive/Desktop/LoRA`)
+### 1.1 Observed Workspace Contents (`<repository>`)
 | Path | Size / Count | Observed Details |
 |---|---:|---|
 | `lora-qwen3-banking77-what-we-are-building.md` | 7,460 B | Problem statement, objectives, hyperparameters, integrity rules, limitations |
@@ -45,16 +48,16 @@
 2. Create an isolated `Python 3.12` virtual environment on Linux ext4 (`~/.venvs/lora-banking77`) via `uv`.
 3. Install CUDA-enabled PyTorch (`--index-url https://download.pytorch.org/whl/cu128` or `cu130` for Blackwell `sm_120`), `transformers`, `peft`, `trl`, `datasets`, `accelerate`, `scikit-learn`, `pandas`, `joblib`, `fastapi`, `uvicorn`, `httpx`, `pytest`, and `huggingface_hub`.
 4. Verify `torch.cuda.is_available()`, `sm_120` tensor execution, `torch.cuda.is_bf16_supported()`, and download/cache `Qwen/Qwen3-0.6B` to Linux ext4 (`~/.cache/huggingface`).
-5. Verify the existing local Git repository in `/mnt/c/Users/hrush/OneDrive/Desktop/LoRA` (branch `main`), add a strict `.gitignore`, and keep all workflow commits strictly **local only (no `git push` to `origin` / GitHub)**.
+5. Verify the existing local Git repository in `<repository>` (branch `main`), add a strict `.gitignore`, and keep all workflow commits strictly **local only (no `git push` to `origin` / GitHub)**.
 
 ---
 
 ## 2. Proposed Local-Only Repository Layout
 
-All source code, configs, evaluation summaries, and documentation live in `/mnt/c/Users/hrush/OneDrive/Desktop/LoRA`, while large/volatile caches (`.venv`, HF model weights) stay on Linux ext4.
+All source code, configs, evaluation summaries, and documentation live in `<repository>`, while large/volatile caches (`.venv`, HF model weights) stay on Linux ext4.
 
 ```text
-/mnt/c/Users/hrush/OneDrive/Desktop/LoRA/
+<repository>/
 ├── .git/                                      # Existing local repo on branch `main` (local commits only; NO `git push` to `origin`)
 ├── .gitignore                                 # Ignores __pycache__, *.pyc, intermediate checkpoints, HF cache, .env
 ├── README.md                                  # Honest project writeup: method, config, results, failures, limitations
@@ -125,17 +128,17 @@ All source code, configs, evaluation summaries, and documentation live in `/mnt/
 ## 4. Step-by-Step Implementation Plan
 
 ### Phase 0: Environment & Local Git Setup
-**Goal:** Provision a fast, reproducible CUDA 12.8+/13.0 Python 3.12 environment on Linux ext4 and configure local Git tracking on the existing repo.  
+**Goal:** Provision a fast, reproducible CUDA 12.8+/13.0 Python 3.12 environment on Linux ext4 and configure local Git tracking on the existing repo.
 **File Ownership:** `.gitignore`, `pyproject.toml`, external venv `~/.venvs/lora-banking77` (not inside workspace).
 
 1. **Create ext4 virtual environment & install dependencies:**
    - Use `uv venv ~/.venvs/lora-banking77 --python 3.12` (avoids OneDrive NTFS sync overhead and Python 3.14 wheel gaps).
-   - Install PyTorch with Blackwell (`sm_120`) CUDA support:  
+   - Install PyTorch with Blackwell (`sm_120`) CUDA support:
      `uv pip install --python ~/.venvs/lora-banking77/bin/python torch --index-url https://download.pytorch.org/whl/cu128` (or `cu130` if preferred; verify `sm_120` execution).
    - Install ML/serving stack: `transformers`, `peft`, `trl`, `datasets`, `accelerate`, `scikit-learn`, `pandas`, `pyyaml`, `joblib`, `fastapi`, `uvicorn`, `httpx`, `pytest`, `huggingface_hub`.
    - Set environment defaults (`HF_HOME=~/.cache/huggingface`, `TOKENIZERS_PARALLELISM=false`).
 2. **Verify existing local Git repository & add ignore/project files:**
-   - Verify the existing repo inside `/mnt/c/Users/hrush/OneDrive/Desktop/LoRA` (`git status`, branch `main` at `0f4dab4`); keep all commits local only (**strictly NO `git push` to `origin` / GitHub**).
+   - Verify the existing repo inside `<repository>` (`git status`, branch `main` at `0f4dab4`); keep all commits local only (**strictly NO `git push` to `origin` / GitHub**).
    - Author `.gitignore` (excluding `__pycache__/`, `.pytest_cache/`, `artifacts/checkpoints/`, `outputs/tmp*`, `*.pyc`, `.venv/`).
    - Author `pyproject.toml` with package layout (`src`), dependency pins captured from `uv pip freeze`, and `pytest` config.
 3. **Hardware & Model Smoke Verification:**
@@ -147,13 +150,13 @@ All source code, configs, evaluation summaries, and documentation live in `/mnt/
 ---
 
 ### Phase 1: Data Preparation, Verification & Splitting
-**Goal:** Produce deterministic `9,000 / 1,003 / 3,080` splits and verify Qwen3 chat formatting with **assistant-only loss masking**.  
+**Goal:** Produce deterministic `9,000 / 1,003 / 3,080` splits and verify Qwen3 chat formatting with **assistant-only loss masking**.
 **File Ownership:** `configs/experiment.yaml`, `src/config.py`, `src/data/prepare_data.py`, `src/data/formatting.py`, `data_processed/*`, `tests/test_data_integrity.py`, `tests/test_prompt_and_masking.py`.
 
 1. **Canonical Configuration (`configs/experiment.yaml`):**
    - `seed: 42`
    - `model_name: "Qwen/Qwen3-0.6B"`
-   - `system_prompt`: Exact text from problem statement:  
+   - `system_prompt`: Exact text from problem statement:
      `"Classify the banking query into exactly one of these 77 intents. Reply with only the intent name."`
    - `splits`: `train: 9000`, `val: 1003`, `test: 3080` (sealed path `DATA/banking77-test.csv`).
 2. **Dataset Verification & Stratified Split (`src/data/prepare_data.py`):**
@@ -162,7 +165,7 @@ All source code, configs, evaluation summaries, and documentation live in `/mnt/
    - Perform `sklearn.model_selection.StratifiedShuffleSplit` (or `train_test_split(..., test_size=1003, stratify=category, random_state=42)`) on `DATA/banking77-train.csv` to create `9,000` train and `1,003` validation rows, preserving all 77 classes proportionally.
    - Extract canonical sorted 77-label list to `data_processed/label_list.json`.
 3. **Qwen3 Chat Formatting & Assistant-Only Loss (`src/data/formatting.py`):**
-   - **Prompt construction:** Apply `tokenizer.apply_chat_template([{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": query}], tokenize=False, add_generation_prompt=True, enable_thinking=False)`.  
+   - **Prompt construction:** Apply `tokenizer.apply_chat_template([{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": query}], tokenize=False, add_generation_prompt=True, enable_thinking=False)`.
      This yields:
      ```text
      <|im_start|>system
@@ -188,7 +191,7 @@ All source code, configs, evaluation summaries, and documentation live in `/mnt/
 ---
 
 ### Phase 2: Pre-Training Baselines (Recorded & Committed Before Training)
-**Goal:** Establish and commit honest pre-training baselines before any LoRA training runs, without touching the sealed 3,080 test set.  
+**Goal:** Establish and commit honest pre-training baselines before any LoRA training runs, without touching the sealed 3,080 test set.
 **File Ownership:** `src/baselines/tfidf_baseline.py`, `src/baselines/zero_shot_eval.py`, `src/eval/metrics.py`, `artifacts/tfidf_logreg.joblib`, `outputs/baselines_val.json`, `tests/test_metrics_and_parsing.py`.
 
 1. **TF-IDF + Logistic Regression (`src/baselines/tfidf_baseline.py`):**
@@ -212,7 +215,7 @@ All source code, configs, evaluation summaries, and documentation live in `/mnt/
 ---
 
 ### Phase 3: LoRA Fine-Tuning on RTX 5060 (8GB VRAM)
-**Goal:** Fine-tune `Qwen3-0.6B` on `train_9000` with PEFT + TRL `SFTTrainer`, fitting comfortably inside ~6.9 GB free VRAM and selecting the best checkpoint strictly on `val_1003`.  
+**Goal:** Fine-tune `Qwen3-0.6B` on `train_9000` with PEFT + TRL `SFTTrainer`, fitting comfortably inside ~6.9 GB free VRAM and selecting the best checkpoint strictly on `val_1003`.
 **File Ownership:** `src/train/train_lora.py`, `artifacts/lora_adapter/*`, `outputs/training_history.json`.
 
 1. **Precondition Gate:**
@@ -252,7 +255,7 @@ All source code, configs, evaluation summaries, and documentation live in `/mnt/
 ---
 
 ### Phase 4: Single Final Evaluation on Sealed 3,080 Test Set
-**Goal:** Unseal `DATA/banking77-test.csv` **exactly once** to obtain final side-by-side numbers for Base Qwen3-0.6B, TF-IDF + Logistic Regression, and the trained LoRA adapter.  
+**Goal:** Unseal `DATA/banking77-test.csv` **exactly once** to obtain final side-by-side numbers for Base Qwen3-0.6B, TF-IDF + Logistic Regression, and the trained LoRA adapter.
 **File Ownership:** `src/eval/evaluate_test.py`, `outputs/final_test_results.json`, `outputs/test_eval.lock`.
 
 1. **Single-Run Guardrail:**
@@ -274,7 +277,7 @@ All source code, configs, evaluation summaries, and documentation live in `/mnt/
 ---
 
 ### Phase 5: Local FastAPI Inference Service + Tiny Web UI
-**Goal:** Serve the locally trained `Qwen3-0.6B + LoRA` adapter on RTX 5060 via FastAPI with a clean single-page web demo.  
+**Goal:** Serve the locally trained `Qwen3-0.6B + LoRA` adapter on RTX 5060 via FastAPI with a clean single-page web demo.
 **File Ownership:** `src/serve/model_loader.py`, `src/serve/app.py`, `src/serve/static/index.html`, `tests/test_api_smoke.py`.
 
 1. **Inference Wrapper (`src/serve/model_loader.py`):**
@@ -296,7 +299,7 @@ All source code, configs, evaluation summaries, and documentation live in `/mnt/
 ---
 
 ### Phase 6: Honest README & Final Verification Suite
-**Goal:** Document the project transparently in `README.md`, run the full local test suite, and create a clean local Git commit.  
+**Goal:** Document the project transparently in `README.md`, run the full local test suite, and create a clean local Git commit.
 **File Ownership:** `README.md`.
 
 1. **`README.md` Contents (Grounded Directly in Artifacts):**

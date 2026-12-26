@@ -1,52 +1,59 @@
-# Testing & Verification Guide
+# Runbook
 
-## 1. Automated CPU Test Suite (`pytest`)
-Run the fast, offline CPU test suite from the repository root (`/mnt/c/Users/hrush/OneDrive/Desktop/LoRA`):
+Use the [root setup guide](../../README.md) first. Run these commands from the repository root with the environment activated.
+
+## Test the release
+
 ```bash
-pytest
+python -m pytest
+python -m pytest -m integration
 ```
-(`pyproject.toml` configures `testpaths = ["tests"]` and `addopts = "-q"`.)
 
-### Mocked Model Strategy
-All automated tests run on CPU with **zero GPU usage** and **zero Hugging Face Hub downloads**:
-- Tokenizers and causal LMs are replaced with lightweight `MagicMock` objects (or deterministic fake tensors) that implement `apply_chat_template`, `generate`, and `decode`.
-- `monkeypatch` redirects `DATA_DIR`, `OUTPUTS_DIR`, `ADAPTER_DIR`, `CHECKPOINTS_DIR`, and `LABELS_PATH` to `tmp_path` fixtures so real `data/` and `outputs/` are never touched.
-- `src/app.py` is tested via `fastapi.testclient.TestClient` with `app_module.state` populated by mocked weights (or left unloaded for 503/health-unavailable checks).
+The default suite uses temporary files and mocked model calls. Integration checks use the real tokenizer, model and adapter. They can download the base if absent. Neither command scores the sealed test data.
 
-### Test Module Coverage (`../tests/`)
-| File | What It Covers |
+## Reproduce a training run
+
+Use a **new directory** for each experiment. The published artifacts in `lora-banking77/outputs` are protected. Set the variable in the same terminal for all steps, including serving that experiment.
+
+PowerShell
+
+```powershell
+$env:BANKING77_OUTPUTS = "$PWD\runs\experiment-01"
+```
+
+Bash
+
+```bash
+export BANKING77_OUTPUTS="$PWD/runs/experiment-01"
+```
+
+Then run each step separately. Full training uses the GPU for an extended period.
+
+```bash
+python lora-banking77/src/prepare_data.py --local-csv
+python lora-banking77/src/baseline.py
+python lora-banking77/src/train.py --smoke
+python lora-banking77/src/train.py
+python lora-banking77/src/evaluate.py --validation
+```
+
+- Omit `--local-csv` to load the dataset from Hugging Face. Preparation creates local JSONL files and verifies the label vocabulary.
+- Baselines must run before training. They use validation only and refuse to replace existing results.
+- Smoke mode runs one epoch on up to 2,000 training and 250 validation rows in `smoke/`. The full run has separate `adapter/` and `checkpoints/` directories.
+- Use validation for model decisions. Its report includes per-intent precision, recall, F1, support and confusion counts.
+
+## Sealed evaluation
+
+The published adapter has already been evaluated. For a new, finalized experiment only, the one-time command is `python lora-banking77/src/evaluate.py`. It writes a marker before reading test rows, then records per-row predictions, the first ten errors and aggregate scores. An interruption after opening the split leaves the marker in place. Inspect the saved artifacts before considering any recovery. A completed run refuses re-evaluation.
+
+To return to the published adapter, open a fresh terminal or remove the session setting with `Remove-Item Env:BANKING77_OUTPUTS` in PowerShell or `unset BANKING77_OUTPUTS` in Bash.
+
+## Troubleshooting
+
+| Symptom | Check |
 | --- | --- |
-| `tests/conftest.py` | Adds `lora-banking77/src` to `sys.path` and provides `sample_labels`, `sample_jsonl_dir`, and synthetic CSV/tmp_path fixtures. |
-| `tests/test_prepare_data.py` | Chat formatting (`prompt`/`completion` with `enable_thinking=False`), label mapping, stratified split sizes with zero train/val/test overlap, and `--local-csv` loading on synthetic CSVs. |
-| `tests/test_baseline_and_eval.py` | `utils.clean_prediction()` edge cases (`<think>` stripping, quotes, multiline), TF-IDF + LogisticRegression baseline on synthetic data, and `evaluate.py` Accuracy/Macro-F1/Valid-Label Rate + `outputs/failures.json` generation using mocked model/tokenizer. |
-| `tests/test_train.py` | Enforces the `outputs/results.json` baseline gate in `train.py` and verifies locked LoRA (`r=16`, `lora_alpha=32`, `lora_dropout=0.05`, 7 target modules) and `SFTConfig` hyperparameters (`3` epochs or `1` with `--smoke`, `lr=2e-4`, `cosine`, `warmup_ratio=0.03`, `max_length=256`, `bf16=True`, `adamw_torch_fused`). |
-| `tests/test_app.py` | FastAPI `GET /` (HTML), `GET /health` (`ok` vs `unavailable`), and `POST /predict` (valid query, `422` on empty text, `503` when model/adapter unloaded) via `TestClient`. |
-
----
-
-## 2. Manual 4-Step GPU Gate Check (Run Before Day 3 Smoke Run)
-Run these 4 checks on your laptop to verify CUDA, VRAM, model access, and data integrity before spending GPU time:
-
-1. **GPU & `bf16` check:** Confirm `torch.cuda.is_available()` is `True`, your RTX 5060 is detected, and `bf16` is supported.
-2. **Model & tokenizer download check:** Confirm `Qwen/Qwen3-0.6B` loads, `pad_token` can be set to `eos_token`, and `enable_thinking=False` works.
-3. **Data preparation check:** Run `python src/prepare_data.py` and verify `data/train.jsonl` (9,000), `data/val.jsonl` (1,003), and `data/test.jsonl` (3,080) exist with 77 unique intents.
-4. **Baseline check:** Run `python src/baseline.py` and verify `outputs/results.json` is written with TF-IDF and Base Qwen3-0.6B zero-shot scores.
-
----
-
-## 3. Smoke Run Pass Criteria (`python src/train.py --smoke`)
-The smoke run trains for **1 epoch on 2,000 examples** and must pass all of the following:
-- [ ] Completes without CUDA Out-Of-Memory (OOM) on 8GB VRAM.
-- [ ] Training loss logs and trends downward across steps.
-- [ ] `outputs/adapter/` is created and contains `adapter_model.safetensors` and `adapter_config.json`.
-- [ ] Trainable parameters are ~1–2% of total model parameters (~10M trainable).
-
----
-
-## 4. Final Evaluation Checklist (`python src/evaluate.py`)
-- [ ] `outputs/results.json` (baselines) existed *before* full training ran.
-- [ ] `data/test.jsonl` (3,080 rows) was never used during training or tuning.
-- [ ] Both Base `Qwen3-0.6B` and `Qwen3-0.6B + LoRA` are evaluated with identical greedy decoding (`do_sample=False`, `max_new_tokens=20`).
-- [ ] Metrics reported: **Accuracy**, **Macro-F1**, and **Valid-Label Rate** (exact match against the 77 canonical labels).
-- [ ] 10 real failure examples from the test set are saved and inspected.
-- [ ] `README.md` results table is updated with real measured numbers (no invented values).
+| The page opens but inference is offline | Inspect `/health` and the Uvicorn startup log. Check the adapter files and availability of the base model. |
+| Missing Triton | Start the updated app from the correct environment. It uses native PyTorch operations for inference. |
+| Model download fails | Allow the initial base download. Set `HF_HUB_OFFLINE=1` only once the pinned snapshot is cached. |
+| HTTP 422 | Send a nonempty message of up to 500 characters without chat template control tokens. |
+| HTTP 429 | Wait for the previous prediction to finish before retrying. |

@@ -1,5 +1,8 @@
 # Day 1–7 Implementation Plan
 
+> Historical design notes. For current results, commands and release behavior, see the [project README](../../README.md).
+
+
 > **Rule:** Run the **Gate Check** (see `docs/TESTING.md`) *before* Day 3 smoke training. Answer the explain-back questions at the end of each day before moving on.
 
 ---

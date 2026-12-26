@@ -1,5 +1,8 @@
 # Technical Specification (`SPEC.md`)
 
+> Historical design notes. For current results, commands and release behavior, see the [project README](../../README.md).
+
+
 ## 1. Dataset & Splits
 - **Source:** Hugging Face `PolyAI/banking77` (default, 13,083 total queries, 77 intents), or local CSVs via `python src/prepare_data.py --local-csv` (`../../DATA/banking77-train.csv` and `../../DATA/banking77-test.csv` with `text,category` columns).
   - Upstream train: `10,003` rows

@@ -1,5 +1,8 @@
 # Architecture Decision Records (`DECISIONS.md`)
 
+> Historical design notes. For current results, commands and release behavior, see the [project README](../../README.md).
+
+
 ## ADR-001: Why `Qwen/Qwen3-0.6B`?
 - **Decision:** Use `Qwen/Qwen3-0.6B` as the base causal language model.
 - **Why:** At 0.6B parameters (~1.2 GB in `bf16`), it fits easily inside 8GB VRAM with room for gradients, optimizer states, and activations—even without quantization. It also has strong chat formatting (`<|im_start|>...<|im_end|>`) and a weak zero-shot baseline (<20%) on 77-way Banking77, making the improvement from LoRA clear and honest.

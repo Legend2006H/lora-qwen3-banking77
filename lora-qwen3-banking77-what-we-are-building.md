@@ -1,5 +1,8 @@
 # LoRA Fine-Tune Qwen3-0.6B on Banking77 — Problem Statement (In Detail)
 
+> Historical design notes. For current results, commands and release behavior, see the [project README](README.md).
+
+
 ## 1. Problem Statement
 
 A base language model cannot do a narrow classification job reliably, even if it understands English well.

@@ -1,6 +1,9 @@
 # Day 6 Implementation Plan: Local FastAPI + HTML Demo (`src/app.py`)
 
-> **Purpose:** Serve the fine-tuned `Qwen/Qwen3-0.6B` + LoRA adapter (`outputs/adapter/`) locally via FastAPI (`src/app.py`) with a minimal interactive HTML demo (`GET /`), a readiness endpoint (`GET /health`), and a greedy-decoding classification endpoint (`POST /predict`).  
+> Historical design notes. For current results, commands and release behavior, see the [project README](../../README.md).
+
+
+> **Purpose:** Serve the fine-tuned `Qwen/Qwen3-0.6B` + LoRA adapter (`outputs/adapter/`) locally via FastAPI (`src/app.py`) with a minimal interactive HTML demo (`GET /`), a readiness endpoint (`GET /health`), and a greedy-decoding classification endpoint (`POST /predict`).
 > **Rule:** Serving must use the exact same `SYSTEM_PROMPT`, `enable_thinking=False` chat template, `pad_token = eos_token`, `max_new_tokens=20`, `do_sample=False`, and `clean_prediction()` helper from `src/utils.py` used during training and Day 5 evaluation—zero train-serve skew.
 
 ---
@@ -135,7 +138,7 @@ Results display `Intent: <data.intent> | Valid: <data.valid>` (or `Error: <data.
 ### Step 6.1 — Pre-Flight CPU API Unit Tests (Mocked, Zero GPU)
 Run the offline FastAPI `TestClient` suite from the repository root:
 ```bash
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA
+cd <repository>
 CUDA_VISIBLE_DEVICES="" ~/.venvs/lora-banking77/bin/pytest -v tests/test_app.py
 CUDA_VISIBLE_DEVICES="" ~/.venvs/lora-banking77/bin/pytest -v lora-banking77/tests/test_day0_gate.py -k fastapi
 ```
@@ -146,7 +149,7 @@ CUDA_VISIBLE_DEVICES="" ~/.venvs/lora-banking77/bin/pytest -v lora-banking77/tes
 ### Step 6.2 — Pre-Launch Artifact Check
 Confirm `data/labels.json` and `outputs/adapter/` exist before starting `uvicorn`:
 ```bash
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA/lora-banking77
+cd <repository>/lora-banking77
 ~/.venvs/lora-banking77/bin/python -c "
 import json
 from pathlib import Path
@@ -166,7 +169,7 @@ Start `uvicorn` bound to localhost (`127.0.0.1:8000`) from `lora-banking77/`:
 ```bash
 export HF_HOME="$HOME/.cache/huggingface"
 export TOKENIZERS_PARALLELISM=false
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA/lora-banking77
+cd <repository>/lora-banking77
 
 ~/.venvs/lora-banking77/bin/uvicorn src.app:app --host 127.0.0.1 --port 8000
 ```

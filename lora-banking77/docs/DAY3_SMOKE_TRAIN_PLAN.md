@@ -1,6 +1,9 @@
 # Day 3 Implementation Plan: LoRA Smoke Run (`src/train.py --smoke`)
 
-> **Purpose:** Run a fast 1-epoch LoRA smoke test on `2,000` training examples and `250` validation examples (`python src/train.py --smoke`) to verify zero CUDA OOMs on 8GB VRAM, downward training loss, `~1–2%` trainable parameters, and clean adapter + tokenizer saving to `outputs/adapter/`.  
+> Historical design notes. For current results, commands and release behavior, see the [project README](../../README.md).
+
+
+> **Purpose:** Run a fast 1-epoch LoRA smoke test on `2,000` training examples and `250` validation examples (`python src/train.py --smoke`) to verify zero CUDA OOMs on 8GB VRAM, downward training loss, `~1–2%` trainable parameters, and clean adapter + tokenizer saving to `outputs/adapter/`.
 > **Rule:** `outputs/results.json` (Day 2 baselines) must exist before `src/train.py` runs, and `data/test.jsonl` (3,080 rows) must remain completely untouched.
 
 ---
@@ -150,7 +153,7 @@ print(f"Saved LoRA adapter to {ADAPTER_DIR}. Peak VRAM: {peak_vram_gb:.2f} GB")
 ### Step 3.1 — Pre-Flight CPU Unit Tests (Mocked, Zero GPU/Disk Writes)
 Run the `train.py` unit tests (baseline gate + locked LoRA/SFT hyperparameters) and check `--help`:
 ```bash
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA
+cd <repository>
 CUDA_VISIBLE_DEVICES="" ~/.venvs/lora-banking77/bin/pytest -v tests/test_train.py
 ~/.venvs/lora-banking77/bin/python lora-banking77/src/train.py --help
 ```
@@ -163,7 +166,7 @@ Run 1-epoch LoRA training on `2,000` train / `250` val examples from `lora-banki
 ```bash
 export HF_HOME="$HOME/.cache/huggingface"
 export TOKENIZERS_PARALLELISM=false
-cd /mnt/c/Users/hrush/OneDrive/Desktop/LoRA/lora-banking77
+cd <repository>/lora-banking77
 
 ~/.venvs/lora-banking77/bin/python src/train.py --smoke
 ```
@@ -180,7 +183,7 @@ Verify the adapter files, LoRA config values, checkpoints directory, and that `o
 ```bash
 CUDA_VISIBLE_DEVICES="" ~/.venvs/lora-banking77/bin/python -c "
 import json, sys
-sys.path.insert(0, '/mnt/c/Users/hrush/OneDrive/Desktop/LoRA/lora-banking77/src')
+sys.path.insert(0, '<repository>/lora-banking77/src')
 from utils import OUTPUTS_DIR
 
 adapter_dir = OUTPUTS_DIR / 'adapter'

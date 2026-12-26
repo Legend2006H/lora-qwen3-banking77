@@ -1,5 +1,8 @@
 # DESIGN.md — `lora-banking77`
 
+> Historical design notes. For current results, commands and release behavior, see the [project README](../README.md).
+
+
 ## 1. Project Name & Purpose
 - **Project Name:** `lora-banking77` — LoRA Fine-Tuning Qwen3-0.6B on Banking77
 - **Purpose:** Showcase a self-contained, reproducible ML project that fine-tunes `Qwen/Qwen3-0.6B` with LoRA (`r=16`, `lora_alpha=32`, `bf16`) on `PolyAI/banking77` (77 fine-grained banking intents) to turn a weak zero-shot small language model (`<20%` expected accuracy) into a reliable generative intent classifier (`55–70%` target accuracy), backed by pre-registered baselines, a sealed 3,080-example test set, and a local FastAPI demo.
