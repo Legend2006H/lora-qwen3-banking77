@@ -6,9 +6,14 @@
 A local Qwen3-0.6B classifier with a trained LoRA adapter, a browser playground and a FastAPI endpoint.</p>
 
 <p align="center">
-  <a href="https://huggingface.co/spaces/hrushikesh2006/banking77-intent-classifier"><img alt="ZeroGPU Demo · No Download" src="https://img.shields.io/badge/🤗%20ZeroGPU%20Demo-No%20Download-2563eb?style=for-the-badge"></a>
-  <a href="https://huggingface.co/spaces/hrushikesh2006/banking77-demo"><img alt="In-Browser Demo · Free" src="https://img.shields.io/badge/🤗%20In--Browser%20Demo-~416%20MB%20Once%20·%20No%20Quota-0f766e?style=for-the-badge"></a>
+  <a href="https://huggingface.co/spaces/hrushikesh2006/banking77-intent-classifier"><img alt="Try WITHOUT download" src="https://img.shields.io/badge/Try_WITHOUT_download-No_install-2563eb?style=for-the-badge"></a>
+  <a href="https://huggingface.co/spaces/hrushikesh2006/banking77-demo"><img alt="Try WITH download" src="https://img.shields.io/badge/Try_WITH_download-416_MB_once-0f766e?style=for-the-badge"></a>
   <a href="https://huggingface.co/hrushikesh2006/banking77-qwen3-0.6b-lora-onnx"><img alt="ONNX q4 Model" src="https://img.shields.io/badge/ONNX%20q4-Model-4f46e5?style=for-the-badge"></a>
+</p>
+
+<p align="center">
+  <strong>Without download:</strong> <a href="https://huggingface.co/spaces/hrushikesh2006/banking77-intent-classifier">open the ZeroGPU demo</a> — runs on a server GPU, nothing to install (Hugging Face login/quota may apply).<br>
+  <strong>With download:</strong> <a href="https://huggingface.co/spaces/hrushikesh2006/banking77-demo">open the in-browser demo</a> — ~416 MB one-time download, then unlimited use with no login, private in your browser.
 </p>
 
 <p align="center">
