@@ -16,3 +16,15 @@ node_modules/
 htmlcov/
 artifacts/checkpoints/
 outputs/tmp*
+
+# Internal planning notes, reports, and scratch assets (kept local only)
+/docs/
+/design/
+/lora-qwen3-banking77-what-we-are-building.md
+/lora-banking77/AGENTS.md
+/lora-banking77/implementation_plan.md
+/lora-banking77/docs/DAY*.md
+/lora-banking77/docs/IMPLEMENTATION_PLAN.md
+/lora-banking77/docs/PRD.md
+/lora-banking77/docs/SPEC.md
+/lora-banking77/docs/DECISIONS.md
