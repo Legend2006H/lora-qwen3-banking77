@@ -12,6 +12,12 @@ A local Qwen3-0.6B classifier with a trained LoRA adapter, a browser playground 
 </p>
 
 <p align="center">
+  <a href="https://github.com/Legend2006H/lora-qwen3-banking77/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/Legend2006H/lora-qwen3-banking77/actions/workflows/tests.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg"></a>
+  <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-blue.svg">
+</p>
+
+<p align="center">
   <a href="#live-demos">Live demos</a> &nbsp;·&nbsp;
   <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
   <a href="#results">Results</a> &nbsp;·&nbsp;
@@ -150,3 +156,9 @@ From an activated environment, run `python -m pytest` for offline checks and `py
 [Banking77](https://huggingface.co/datasets/PolyAI/banking77) by PolyAI, from [Casanueva et al.](https://arxiv.org/abs/2003.04807), is distributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The project includes CSV copies, a stratified development split procedure and derived metrics. The trained adapter uses [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B) with PEFT and TRL.
 
 [Geist](lora-banking77/web/fonts/geist-OFL.txt) · [IBM Plex Mono](lora-banking77/web/fonts/ibm-plex-mono-OFL.txt) · [Icon credits](lora-banking77/web/icons-LICENSE.txt) · [Visual assets](media/README.md)
+
+---
+
+Built by [Hrushikesh Sarode](https://github.com/Legend2006H) · B.Tech CSE (AI/ML), CSMU Panvel · [LinkedIn](https://www.linkedin.com/in/hrushikesh-sarode-a00963240/)
+
+Code is [MIT licensed](LICENSE). Banking77 data remains CC BY 4.0 (see Credits above).
