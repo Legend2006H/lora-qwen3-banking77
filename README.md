@@ -6,7 +6,7 @@
 A local Qwen3-0.6B classifier with a trained LoRA adapter, a browser playground and a FastAPI endpoint.</p>
 
 <p align="center">
-  <a href="https://huggingface.co/spaces/hrushikesh2006/banking77-intent-classifier"><strong>Live demo</strong></a> &nbsp;·&nbsp;
+  <a href="#live-demos"><strong>Live demos</strong></a> &nbsp;·&nbsp;
   <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
   <a href="#results">Results</a> &nbsp;·&nbsp;
   <a href="#api">API</a> &nbsp;·&nbsp;
@@ -22,11 +22,20 @@ Type a message, press **Ctrl + Enter** or **⌘ + Enter**, and copy the exact la
 
 [Light theme](media/light.png) · [Mobile layout](media/mobile.png) · [Evaluation screen](media/report.png) · [Model weights](lora-banking77/outputs/adapter)
 
-## Live demo
+## Live demos
 
-Try the deployed classifier on [Hugging Face Spaces](https://huggingface.co/spaces/hrushikesh2006/banking77-intent-classifier) (ZeroGPU — no local setup required). It hosts the same playground, intent library, evaluation report and API.
+Choose whichever hosted Hugging Face Space fits best. Both include the playground, intent library and evaluation report.
 
-[Open app directly](https://hrushikesh2006-banking77-intent-classifier.hf.space) · [Hosted API docs](https://hrushikesh2006-banking77-intent-classifier.hf.space/docs)
+| Demo | Runtime | Download | Login / quota | Best for |
+| :--- | :--- | :--- | :--- | :--- |
+| **[ZeroGPU Space](https://huggingface.co/spaces/hrushikesh2006/banking77-intent-classifier)** | Server GPU (BF16) | **None** | HF login recommended (ZeroGPU quota applies) | Instant load & full BF16 accuracy |
+| **[In-browser Space](https://huggingface.co/spaces/hrushikesh2006/banking77-demo)** | WebGPU / WASM (q4 ONNX) | **~416 MB once** (cached locally) | **None — free & unlimited** | Anyone, with zero quota errors |
+
+**Direct links:**
+- ZeroGPU app: [open app](https://hrushikesh2006-banking77-intent-classifier.hf.space) · [API docs](https://hrushikesh2006-banking77-intent-classifier.hf.space/docs)
+- In-browser app: [open app](https://hrushikesh2006-banking77-demo.static.hf.space) · [quantized q4 ONNX model](https://huggingface.co/hrushikesh2006/banking77-qwen3-0.6b-lora-onnx)
+
+> The 4-bit quantized ONNX export (`model_q4.onnx`, 404.8 MB) scored **70/77 (90.9%) exact match** and **75/77 (97.4%) valid labels** across the 77 example intents. Messages stay private in your browser after the one-time download.
 
 ## Quick start
 

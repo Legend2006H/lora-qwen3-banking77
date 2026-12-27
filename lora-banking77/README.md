@@ -1,6 +1,6 @@
 # Banking77 · model and application
 
-[Live demo](https://huggingface.co/spaces/hrushikesh2006/banking77-intent-classifier) · [Project overview and installation](../README.md) · [Training and tests](docs/TESTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Results](outputs/results.json)
+[ZeroGPU demo (no download)](https://huggingface.co/spaces/hrushikesh2006/banking77-intent-classifier) · [In-browser demo (~416 MB once, no quota)](https://huggingface.co/spaces/hrushikesh2006/banking77-demo) · [Project overview](../README.md) · [Training and tests](docs/TESTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Results](outputs/results.json)
 
 The checked-in adapter is ready for inference. From this directory, with the repository environment activated, run
 
